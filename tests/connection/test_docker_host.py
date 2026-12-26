@@ -48,6 +48,9 @@ def test_supported_addresses(address):
         "npipe:////./pipe/docker_engine",
         "tcp://",
         "unix://",
+        "tcp://docker.example:abc",
+        "tcp://docker.example:99999",
+        "tcp://[::1",
     ],
 )
 def test_unsupported_addresses(address):

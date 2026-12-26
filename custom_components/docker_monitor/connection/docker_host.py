@@ -36,8 +36,13 @@ class DockerMonitorDockerHost:
 
     @property
     def is_supported(self) -> bool:
-        """Return True when the URL uses a scheme the client can connect to."""
-        parts = urlsplit(self._url)
+        """Return whether the client can connect to a URL like this one."""
+        try:
+            parts = urlsplit(self._url)
+            # Only reading the port validates it.
+            _ = parts.port
+        except ValueError:
+            return False
         if parts.scheme not in SUPPORTED_DOCKER_HOST_SCHEMES:
             return False
         return bool(parts.path) if parts.scheme == "unix" else bool(parts.hostname)
