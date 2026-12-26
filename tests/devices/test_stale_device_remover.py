@@ -138,3 +138,25 @@ async def test_ignores_device_without_container_identifier(
     remover.async_remove_missing({})
 
     assert _device_exists(hass, device)
+
+
+async def test_an_outage_restarts_the_grace_period(hass, poll, daemon, loaded_entry):
+    def device() -> dr.DeviceEntry | None:
+        return dr.async_get(hass).async_get_device_by_identifier(
+            (DOMAIN, "prometheus"), loaded_entry.entry_id
+        )
+
+    del daemon.containers["prometheus"]
+    await poll()
+    daemon.fail("/containers/json")
+    await poll(STALE_DEVICE_GRACE_PERIOD)
+    daemon.failures.clear()
+    await poll()
+    assert device() is not None
+
+    await poll(STALE_DEVICE_GRACE_PERIOD)
+    assert device() is None
+
+
+def test_the_grace_period():
+    assert timedelta(minutes=5) == STALE_DEVICE_GRACE_PERIOD

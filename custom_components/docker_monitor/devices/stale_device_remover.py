@@ -24,14 +24,19 @@ class DockerMonitorStaleDeviceRemover:
     A stopped container still exists, so its device is kept. A missing one is
     only removed after ``STALE_DEVICE_GRACE_PERIOD``: ``docker compose up``
     recreates a container by deleting it first, and a poll landing in that
-    window must not drop the device and its entity customisations.
+    window must not drop the device and its entity customisations. An outage of
+    the host proves nothing about its containers, so it restarts the wait.
     """
 
     def __init__(self, hass: HomeAssistant, entry: DockerMonitorConfigEntry) -> None:
-        """Initialize."""
+        """Initialize with the entry whose devices are watched."""
         self._hass = hass
         self._entry = entry
         self._missing_since: dict[str, datetime] = {}
+
+    def restart_grace_period(self) -> None:
+        """Forget for how long each container has been missing."""
+        self._missing_since = {}
 
     def async_remove_missing(self, existing_container_names: Collection[str]) -> None:
         """Remove the devices whose container has been missing for too long."""
