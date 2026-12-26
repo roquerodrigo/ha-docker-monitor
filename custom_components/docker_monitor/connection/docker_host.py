@@ -19,7 +19,10 @@ class DockerMonitorDockerHost:
     def __init__(self, address: str) -> None:
         """Initialize with the address the user typed."""
         address = address.strip()
-        self._url = f"unix://{address}" if address.startswith("/") else address
+        if address.startswith("/"):
+            address = f"unix://{address}"
+        scheme, separator, location = address.partition("://")
+        self._url = f"{scheme.lower()}{separator}{location}"
 
     @property
     def url(self) -> str:
