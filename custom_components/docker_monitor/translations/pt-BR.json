@@ -6,6 +6,9 @@
                 "description": "Informe o caminho do socket Docker ou a URL de um Docker Engine remoto, por exemplo `/var/run/docker.sock` ou `tcp://192.168.1.10:2375`.",
                 "data": {
                     "docker_host": "Host Docker"
+                },
+                "data_description": {
+                    "docker_host": "Um caminho de socket, como `/var/run/docker.sock`, ou uma URL que comece com `unix://`, `tcp://`, `http://` ou `https://`."
                 }
             },
             "reconfigure": {
@@ -13,6 +16,9 @@
                 "description": "Atualize o caminho do socket Docker ou a URL do Docker Engine remoto.",
                 "data": {
                     "docker_host": "Host Docker"
+                },
+                "data_description": {
+                    "docker_host": "Um caminho de socket, como `/var/run/docker.sock`, ou uma URL que comece com `unix://`, `tcp://`, `http://` ou `https://`."
                 }
             }
         },
@@ -36,6 +42,7 @@
                     "device_name_suffix": "Sufixo do nome dos dispositivos"
                 },
                 "data_description": {
+                    "scan_interval": "De quanto em quanto tempo os contêineres são consultados, a partir de 10 segundos.",
                     "device_name_suffix": "Adicionado ao nome de cada contêiner no formato “contêiner @ sufixo”, para distinguir hosts. Deixe vazio para não usar sufixo. Entidades criadas antes de uma mudança mantêm o ID atual."
                 }
             }
