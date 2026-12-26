@@ -34,6 +34,18 @@ async def test_only_the_device_of_a_running_container_is_refused(
     assert await _can_delete(hass, loaded_entry, identifier) is deletable
 
 
+@pytest.mark.parametrize("state", ["unloaded", "failed"])
+async def test_a_device_can_be_deleted_while_the_entry_is_not_loaded(
+    hass, loaded_entry, daemon, state
+):
+    assert await hass.config_entries.async_unload(loaded_entry.entry_id)
+    if state == "failed":
+        daemon.fail("/version")
+        await hass.config_entries.async_setup(loaded_entry.entry_id)
+        assert loaded_entry.state is ConfigEntryState.SETUP_RETRY
+    assert await _can_delete(hass, loaded_entry, (DOMAIN, "prometheus"))
+
+
 @pytest.mark.parametrize(
     ("options", "seconds"),
     [({}, 15), ({"scan_interval": 60}, 60), ({"scan_interval": 30.0}, 30)],
