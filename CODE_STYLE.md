@@ -8,27 +8,6 @@ run `scripts/lint` — or the underlying commands directly:
 
 **Always read this file before adding or restructuring code.**
 
-## Quality scale target
-
-This integration applies the pertinent **Bronze/Silver/Gold** rules of the
-[Home Assistant Integration Quality
-Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/);
-Platinum is an aspiration, not a claim. Each tier inherits every rule from the
-previous one:
-
-- **Bronze** — UI setup via `config_flow`, config-flow tests, user-facing docs.
-- **Silver** — active code owner, automatic recovery from connection errors,
-  no log spam on transient failures.
-- **Gold** — full test coverage, entity translations, reconfigure flow,
-  diagnostics download, optional discovery.
-- **Platinum** — strict typing, fully async code base, efficient data handling
-  (no redundant polling or state-machine writes).
-
-The `custom_components/docker_monitor/quality_scale.yaml` file lists each rule
-as `done` / `todo` / `exempt` (with a reason). Its claims must stay honest:
-update the file in the same PR that satisfies a new rule, and never mark a
-rule `done` ahead of the code.
-
 ## Language
 
 - Code is written in **English**: file names, class names, function names,
@@ -40,47 +19,68 @@ rule `done` ahead of the code.
 
 ## File organization
 
-- **One top-level class per file.** Multiple semantically related classes (e.g.
-  exception families, sensor entities for one platform) get grouped into a
-  package directory with one class per submodule and an `__init__.py`
-  re-exporting the public symbols.
-  - Example: `exceptions/` contains `api_client_error.py` and
-    `api_client_communication_error.py`, plus `__init__.py`; the shared typed
-    contracts live in the `data/` package, one shape per submodule.
-- **TypedDicts and `type` aliases do not count as "classes"** for this rule.
-  Shared shapes get their own `data/` submodule; a TypedDict or alias with a
-  single consumer may live directly in the module that uses it.
-- **Helper functions** may live in the same file as the single class that uses
-  them (e.g. `_is_anonymous` and the stats calculators in `api.py`).
-- **`__init__.py` of the integration package** wires the entry lifecycle hooks
-  Home Assistant looks up by name — `async_setup_entry`, `async_migrate_entry`,
-  `async_unload_entry`, `async_remove_entry`, `async_reload_entry`,
-  `async_remove_config_entry_device` — and nothing else.
+- **The root of the integration holds only the modules Home Assistant looks up
+  by name** (`__init__.py`, `config_flow.py`, `diagnostics.py`), plus `const.py`.
+  Everything else lives in a package named after its concept:
+
+  | Package | Holds |
+  |---|---|
+  | `api/` | `client.py`, `parsers/` (what Docker answers to model) and `exceptions/` |
+  | `card/` | the registration of the card, whose file is in `www/` |
+  | `connection/` | the address of a Docker host |
+  | `coordinators/` | one coordinator per file |
+  | `devices/` | what keeps the device registry in line with the containers |
+  | `entities/` | the base entity of a container, and what adds the entities |
+  | `flows/` | the options flow and one form schema builder per file |
+  | `migrations/` | one file per change of what a config entry stores |
+  | `models/` | the data types, grouped by subject (`config/`, `container/`, `diagnostics/`) |
+  | `sensor/`, `binary_sensor/` | one entity per file, and `__init__.py` with `PARALLEL_UPDATES` and `async_setup_entry` |
+
+- **One top-level class per file, with no exceptions**: entities, models,
+  TypedDicts and exceptions. A platform is a package even with a single entity.
+- Group by concept, then by kind. Split a package that starts to mix two
+  subjects, and do not repeat its name in the files inside it.
+- A package re-exports in `__init__.py` what the outside uses.
+- A helper function lives in the file of the class that uses it, or in a file
+  named after what it does. `type` aliases live next to the model they
+  describe; the JSON ones are in `models/json_types.py`.
+- **`__init__.py` of the integration package** wires `async_setup_entry`,
+  `async_migrate_entry`, `async_unload_entry`, `async_remove_entry`,
+  `async_remove_config_entry_device` and nothing else.
+
+## Models
+
+- A model is a **clean value**: `@dataclass(frozen=True, slots=True)` with
+  fields, and at most properties that only read them.
+- No conversion inside it (`from_api`, `to_dict`), no I/O and no Home Assistant.
+  A parser in `api/parsers/` turns what Docker answers into the model. A missing
+  value is `None`, never 0 or an empty string.
+- `TypedDict` only for what really is JSON: the entry data, the options, the
+  diagnostics and the dashboard resources.
 
 ## Entities: one class per entity
 
 - **One class per entity.** Every entity gets its own dedicated class — never
   share a generic class parameterized by an `EntityDescription` subclass with
   callable fields like `value_fn` or `action_fn`. Encode the entity's behaviour
-  directly in its class via `@property` and class-level `_attr_*` constants
-  (or a plain `EntityDescription` instance assigned at the class level).
-  - Don't write an `<DOMAIN><Platform>Description` subclass with a
-    `value_fn` / `action_fn` field.
-  - Do write `<DOMAIN><Name><Platform>` (e.g. `DockerMonitorCpuSensor`,
-    `DockerMonitorMemorySensor`, `DockerMonitorHealthBinarySensor`).
+  directly in its class via `@property` and class-level `_attr_*` constants, and
+  name it `DockerMonitor<Name><Platform>` (e.g. `DockerMonitorCpuSensor`,
+  `DockerMonitorHealthBinarySensor`).
 - The reason: each entity is a discrete contract; mixing them through a
   generic class hides the contract behind indirection and discourages per-entity
   refinement (icons, state attributes, custom logic).
+- **Everything that describes an entity is declared in its class**, the icon
+  included: `_attr_icon` when it is fixed, an `icon` property when it follows
+  the state. Only names and state labels live elsewhere, in `translations/`,
+  because each language has its own. There is no `icons.json`.
 
 ## Naming
 
-- Public classes are prefixed with `DockerMonitor` (rename to
-  `<YourDomain>` when forking).
+- Public classes are prefixed with `DockerMonitor`.
 - Concrete platform entities end with the entity type:
-  `DockerMonitorCpuSensor`, `DockerMonitorMemorySensor`,
-  `DockerMonitorHealthBinarySensor`.
+  `DockerMonitorCpuSensor`, `DockerMonitorHealthBinarySensor`.
 - Exception classes end with `Error`: `DockerMonitorApiClientError`,
-  `…CommunicationError`.
+  `…CommunicationError`, `…ResponseError`.
 - Private attributes / functions are prefixed with `_`.
 
 ## Typing
@@ -92,14 +92,10 @@ Banned: `typing.Any`, `object` as a value type, bare `dict` / `list` / `tuple` /
 
 Required:
 
-- `TypedDict` for known dict / JSON shapes (see the `data/` package for the
-  canonical examples: `DockerMonitorConfigData`, `DockerMonitorOptionsData`,
-  `DockerMonitorContainerData`, `DockerMonitorPayload`,
-  `DockerMonitorDiagnosticsPayload`).
-- `@dataclass` for structured records (`DockerMonitorData` in
-  `data/runtime.py`).
-- Named `type` aliases for recursive / shared shapes (e.g. JSON value
-  aliases for payloads whose schema is not ours to pin down).
+- Frozen dataclasses for the models and `TypedDict` for persisted JSON (see
+  "Models").
+- Named `type` aliases for recursive / shared shapes — `JsonPrimitive`,
+  `JsonValue`, `JsonObject` in `models/json_types.py`.
 - `frozenset[str]` / `tuple[str, ...]` for fixed string collections.
 - `cast("TypedDictName", value)` at HA framework boundaries that hand us a
   permissive type (e.g. `entry.data` is `MappingProxyType[str, Any]`).
@@ -111,36 +107,28 @@ with a one-line comment explaining the deliberate narrowing — see
 
 ## Properties and `__init__`
 
-- **Always prefer `@property`** over assigning `_attr_*` values in `__init__`.
-  Properties are computed lazily from backing fields stored on the parent class
-  (e.g. `self.coordinator`, `self.entity_description`).
+- **A fixed value is an `_attr_*` constant of the class; a value that can change
+  is a `@property`.** `translation_key`, `icon`, `device_class` and units are
+  constants. `unique_id`, `device_info`, `available` and the state are
+  properties. `sensor/cpu_sensor.py` is the example.
+- **Never assign `_attr_*` in `__init__` or in a method.** State the entity owns
+  itself is a private field read by a property.
 - When the body of `__init__` would only call `super().__init__(...)`, omit
   `__init__` entirely and let Python inherit the parent.
-- Class-level constants like `_attr_attribution = ATTRIBUTION` and
-  `_attr_has_entity_name = True` are fine — they don't depend on instance
-  state.
 
 ## Imports
 
-- Always start every module with `from __future__ import annotations` so type
-  hints become lazy strings and the runtime cost of `if TYPE_CHECKING` imports
-  is zero.
-- Same-package relative imports (`from .module import …`) are the default.
-- Move type-only imports into a `TYPE_CHECKING` block (Ruff `TC001`/`TC003`):
-
-  ```python
-  from __future__ import annotations
-  from typing import TYPE_CHECKING
-
-  if TYPE_CHECKING:
-      from collections.abc import Mapping
-      from .data import DockerMonitorConfigData
-  ```
-
+- No `from __future__ import annotations`. Python 3.14 evaluates annotations
+  only when they are read, so a name imported under `TYPE_CHECKING` needs no
+  quotes. Quotes remain in `cast("Name", value)` and in the brackets of a base
+  class.
+- Relative imports (`from .module import …`, `from ..models import …`) are the
+  convention, and `TID252` is ignored for the whole project.
+- Move type-only imports into a `TYPE_CHECKING` block (Ruff `TC001`/`TC003`).
 - `noqa` comments are reserved for unavoidable framework constraints (e.g.
   `# noqa: ARG001` for HA-framework callback parameters that must exist but go
-  unused). Document the reason inline if non-obvious. Never silence to "make
-  ruff happy" — fix the underlying code.
+  unused). Document the reason inline. Never silence to "make ruff happy" — fix
+  the underlying code.
 
 ## Docstrings
 
@@ -176,60 +164,64 @@ with a one-line comment explaining the deliberate narrowing — see
 
 - Levels:
   - `debug` — successful fetch summaries, every-poll diagnostics.
-  - `info` — one-shot lifecycle (setup complete, entry reloaded).
+  - `info` — a container that became unavailable or came back, a device removed.
   - `warning` — recoverable failures (transient API error, falling back).
   - `error` / `exception` — unrecoverable in current cycle; pair `exception`
     with caught exceptions inside `except` blocks for full tracebacks.
-- Never log secrets (`token`, `password`, `key`, full headers). The
-  `Coordinator → UpdateFailed` mapping should swallow the original exception's
-  string form when it could expose them.
+- Never log the address of a Docker host. The messages of aiodocker carry it, so
+  the API client writes its own and raises them `from None`. What the
+  diagnostics redact does not appear in the log either.
 
 ## Error messages
 
-- Format: `"Failed to <verb> <object>: <cause>"` where `<cause>` is the
-  exception or a short reason. Keep them short and grep-able.
-- Validate before creating the entry: `config_flow._validate` probes the
-  Docker host with a real connection so user-facing errors point at the bad
-  address, not a downstream traceback.
-- Custom exceptions form a hierarchy: `DockerMonitorApiClientError` (base;
-  also raised when the client is used before `async_connect`) →
-  `…CommunicationError` (unreachable daemon, `DockerError`, `OSError`).
-  There is no authentication error type — the Docker Engine API is
-  unauthenticated. Wrap raw upstream errors at the API client boundary;
-  everything above only catches the custom hierarchy.
+- Format: `"Failed to <verb> <object>: <cause>"` where `<cause>` is a short
+  reason. Keep them short and grep-able.
+- Validate before creating the entry: `config_flow._async_validate` lists the
+  containers of the host, so the form points at the bad address.
+- Wrap raw upstream errors, and answers with an unexpected shape, at the API
+  client boundary (`_client_errors` in `api/client.py`); everything above only
+  catches this hierarchy:
+
+  ```
+  DockerMonitorApiClientError               an answer the integration does not understand
+    ├── DockerMonitorApiClientCommunicationError   no connection, or no answer in time
+    └── DockerMonitorApiClientResponseError        Docker, or a proxy, answered with an error
+  ```
+
+- An error Home Assistant shows (`UpdateFailed`, `ConfigEntryError`) carries a
+  `translation_key`, with the text under `exceptions` in `translations/`.
 
 ## Coordinator and runtime data
 
-- All API state flows through `entry.runtime_data: DockerMonitorData`
-  (`data/runtime.py`). Never store integration state in `hass.data` —
-  `runtime_data` is auto-discarded on unload, the legacy
-  `hass.data[DOMAIN][entry_id]` pattern is not.
-- The coordinator is typed as `DataUpdateCoordinator[DockerMonitorPayload]`.
-  `_async_update_data` returns the typed payload.
-- Use `await coordinator.async_config_entry_first_refresh()` during
-  `async_setup_entry` (not `async_refresh()`) — a failed first refresh raises
-  `ConfigEntryNotReady` and HA retries with backoff automatically.
-- Pass `always_update=False` to the coordinator when the payload TypedDict
-  compares cleanly with `__eq__`; HA then skips listener callbacks and state
-  writes when the data hasn't changed.
-- Error mapping inside `_async_update_data`: every
-  `DockerMonitorApiClientError` becomes `UpdateFailed`, with the message
-  already sanitized at the API client boundary. There is no
-  `ConfigEntryAuthFailed` path — the Docker Engine API has no credentials.
+- State lives on `entry.runtime_data: DockerMonitorData`
+  (`models/runtime_data.py`), never in `hass.data`. It holds only what the
+  platforms and the diagnostics read, so the API client stays in the coordinator.
+- `entry.runtime_data` does not exist on an entry that is not loaded. A hook that
+  can run on one checks `entry.state is ConfigEntryState.LOADED` first.
+- The coordinator returns the running containers as a mapping of
+  `DockerMonitorContainer` by name.
+- Register the release of a resource before using it: `async_setup_entry` passes
+  `client.async_close` to `entry.async_on_unload` before the first refresh,
+  because a failed setup never runs `async_unload_entry`.
+- `always_update=False`: frozen dataclasses compare by value, so Home Assistant
+  skips the state writes when nothing changed.
+- There is no `ConfigEntryAuthFailed` path — the Docker Engine API has no
+  credentials.
 
 ## Config / options / diagnostics / repairs
 
 - `config_flow.py` carries the `user` and `reconfigure` steps, sharing one
-  `_validate` helper and one `_docker_host_schema` builder. There is no reauth
-  flow — the Docker Engine API is unauthenticated.
-- `options_flow.py` holds the single `DockerMonitorOptionsFlow`
-  class. New options keys go into the `DockerMonitorOptionsData`
-  TypedDict in `data/options_data.py`.
-- `diagnostics.py` returns `DockerMonitorDiagnosticsPayload`. Sensitive
-  keys go into the `TO_REDACT: frozenset[str]` constant — currently empty,
-  because a Docker host address is not a secret.
+  `_async_validate` helper and the schema builder in
+  `flows/docker_host_schema.py`. There is no reauth flow — the Docker Engine API
+  is unauthenticated.
+- `flows/options_flow.py` holds the single `DockerMonitorOptionsFlow` class, an
+  `OptionsFlowWithReload`. New options keys go into the
+  `DockerMonitorOptionsData` TypedDict in `models/config/options_data.py`.
+- `diagnostics.py` returns `DockerMonitorDiagnosticsPayload`. Sensitive keys go
+  into the `TO_REDACT: frozenset[str]` constant. The entry title is left out,
+  because it is the address of the host, and so is the registry of each image.
 - There is no `repairs.py`; the integration surfaces no recoverable condition
-  that warrants a repair flow (see `CLAUDE.md`). Don't add one speculatively.
+  that warrants a repair flow. Don't add one speculatively.
 
 ## Translations
 
@@ -237,7 +229,8 @@ with a one-line comment explaining the deliberate narrowing — see
   parametrizes over every locale and fails if their nested key sets diverge.
 - Options strings live under `options.step.init.data`; flow strings under
   `config.step.<step_id>`, `config.error` and `config.abort`; entity names
-  under `entity.<platform>.<key>.name`.
+  under `entity.<platform>.<key>.name`; errors shown to the user under
+  `exceptions.<key>.message`. Every form field has a `data_description`.
 
 ## HACS publishing requirements
 
@@ -252,11 +245,12 @@ the [Home Assistant Marketplace](https://contributors.home-assistant.io/marketpl
   integrations** (omit it in core integrations only) and must parse as
   `AwesomeVersion` — CalVer or SemVer.
 - `hacs.json` at the repo root pins the minimum HA core via the
-  `homeassistant` key. This is the third HA pin (see `CLAUDE.md`).
+  `homeassistant` key, always the latest release (see `CLAUDE.md`).
+- `manifest.json` pins `aiodocker` to one exact version, the one the `dev` group
+  installs, and names its logger in `loggers`.
 - Brand assets ship **in this repo** under `custom_components/<domain>/brand/`
   — `icon.png`, `logo.png` (+ `@2x` variants) and `icon.svg`. Bundling them
-  in-repo means HACS installs render correctly without depending on the upstream
-  [home-assistant/brands](https://github.com/home-assistant/brands) repo.
+  in-repo is enough: Home Assistant serves this directory directly.
 - A `README.md` at the repo root is required; HACS surfaces it as the
   integration description.
 
@@ -310,7 +304,11 @@ and `CHANGELOG.md`:
   `uv run ruff format --check .`, `uv run ruff check .`,
   `uv run mypy custom_components/docker_monitor` and `uv run pytest`.
   Both gates mirror CI.
-- Tests live in `tests/`, mirroring the production layout. The 90 % coverage
+- Tests live in `tests/`, mirroring the production layout. They run the whole
+  integration against `tests/docker_daemon.py`, a Docker Engine API with invented
+  containers served on the loopback, instead of mocking the client.
+  `tests/test_compatibility.py` pins what existing installations have stored:
+  changing it takes a migration. The 90 % coverage
   gate (`pyproject.toml`, `[tool.pytest.ini_options]`) prevents untested code
   from sneaking in. When a test
   exercises a state that is impossible under the new types, update or remove

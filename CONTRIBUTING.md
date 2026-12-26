@@ -8,7 +8,7 @@ Open an [issue](https://github.com/roquerodrigo/ha-docker-monitor/issues/new/cho
 
 - the Home Assistant version and the integration version;
 - what you did, what you expected and what happened;
-- the debug log and the diagnostics downloaded from the integration's menu. The diagnostics hold the Docker host address and the names and images of your containers, so review them before attaching.
+- the debug log and the diagnostics downloaded from the integration's menu. The diagnostics hold the names and images of your containers, and the log may name your entries, which by default is the address of each host, so review both before attaching.
 
 ## Development setup
 
