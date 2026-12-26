@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
-from .container_data import DockerMonitorContainerData
+if TYPE_CHECKING:
+    from .container_data import DockerMonitorContainerData
 
 
 class DockerMonitorPayload(TypedDict):

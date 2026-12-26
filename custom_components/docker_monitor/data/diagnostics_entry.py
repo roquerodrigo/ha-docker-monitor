@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
-from .config_data import DockerMonitorConfigData
-from .options_data import DockerMonitorOptionsData
+if TYPE_CHECKING:
+    from .config_data import DockerMonitorConfigData
+    from .options_data import DockerMonitorOptionsData
 
 
 class DockerMonitorDiagnosticsEntry(TypedDict):

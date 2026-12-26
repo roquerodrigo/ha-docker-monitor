@@ -6,7 +6,7 @@ from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, UrlManager
 from homeassistant.components.lovelace import LOVELACE_DATA
 from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.docker_monitor import async_remove_entry
 from custom_components.docker_monitor.card_registration import (
@@ -73,7 +73,9 @@ async def test_register_keeps_unrelated_resources(hass: HomeAssistant) -> None:
 
 async def test_yaml_mode_falls_back_to_extra_module(hass: HomeAssistant) -> None:
     hass.data.setdefault(DATA_EXTRA_MODULE_URL, UrlManager(lambda *_: None, []))
-    assert await async_setup_component(hass, "lovelace", {"lovelace": {"mode": "yaml"}})
+    assert await async_setup_component(
+        hass, "lovelace", {"lovelace": {"resource_mode": "yaml"}}
+    )
 
     await _register(hass, "1.2.3")
     await DockerMonitorCardRegistration(hass, "1.2.3").async_register()
@@ -114,9 +116,7 @@ async def test_remove_loads_resources_before_deleting(hass: HomeAssistant) -> No
     assert _card_resource_urls(hass) == []
 
 
-async def test_remove_entry_drops_resource_for_last_entry(
-    hass: HomeAssistant, enable_custom_integrations
-) -> None:
+async def test_remove_entry_drops_resource_for_last_entry(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "lovelace", {})
     await _register(hass, "1.2.3")
     await async_get_integration(hass, DOMAIN)

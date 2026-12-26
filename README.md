@@ -23,7 +23,7 @@ Follow your Docker containers from Home Assistant: how much CPU and memory each 
 
 ## Requirements
 
-- Home Assistant 2026.8.0 or newer.
+- Home Assistant 2026.12.3 or newer.
 - Docker on each machine you want to watch, and a way for Home Assistant to reach it: the Docker socket, or the Docker Engine API over your network.
 
 ### What access the integration needs
@@ -75,8 +75,6 @@ The Docker Engine API has no password and no encryption. Publish it only on a ne
 1. Select the **Open your Home Assistant instance** button above, or go to **Settings → Marketplace**, select **Add from link** in the upper right corner, enter `roquerodrigo/ha-docker-monitor` and select **Add**.
 2. Select **Install**.
 3. Restart Home Assistant.
-
-The Marketplace comes with Home Assistant 2026.11 and later. On older versions, add this repository to HACS as a custom repository of type **Integration** and install it from there.
 
 ### Manual
 
@@ -177,7 +175,6 @@ If a machine does not answer within 30 seconds, its entities become unavailable 
 
 ## Known limitations
 
-- Before Home Assistant 2026.10, containers with the same name on different machines share one device.
 - `ssh://` addresses and TLS client certificates are not supported.
 - Docker offers no read-only access of its own. Use a proxy, as described in Requirements above.
 
