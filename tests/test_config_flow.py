@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.docker_monitor.const import DOMAIN
 from custom_components.docker_monitor.exceptions import (
@@ -29,13 +29,13 @@ async def _start_user_flow(hass):
     )
 
 
-async def test_step_user_shows_form(hass, enable_custom_integrations):
+async def test_step_user_shows_form(hass):
     result = await _start_user_flow(hass)
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "user"
 
 
-async def test_step_user_success(hass, mock_api_client, enable_custom_integrations):
+async def test_step_user_success(hass, mock_api_client):
     with _patch_client() as mock:
         instance = mock.return_value
         instance.async_connect = AsyncMock()
@@ -52,9 +52,7 @@ async def test_step_user_success(hass, mock_api_client, enable_custom_integratio
     assert result["result"].unique_id == "unix_var_run_docker_sock"
 
 
-async def test_step_user_duplicate_aborts(
-    hass, mock_api_client, enable_custom_integrations
-):
+async def test_step_user_duplicate_aborts(hass, mock_api_client):
     with _patch_client() as mock:
         instance = mock.return_value
         instance.async_connect = AsyncMock()
@@ -74,7 +72,7 @@ async def test_step_user_duplicate_aborts(
     assert result["reason"] == "already_configured"
 
 
-async def test_step_user_connection_error(hass, enable_custom_integrations):
+async def test_step_user_connection_error(hass):
     with _patch_client() as mock:
         instance = mock.return_value
         instance.async_connect = AsyncMock(
@@ -91,7 +89,7 @@ async def test_step_user_connection_error(hass, enable_custom_integrations):
     instance.async_close.assert_awaited_once()
 
 
-async def test_step_user_unknown_error(hass, enable_custom_integrations):
+async def test_step_user_unknown_error(hass):
     with _patch_client() as mock:
         instance = mock.return_value
         instance.async_connect = AsyncMock()
@@ -120,14 +118,14 @@ def _existing_entry(hass) -> MockConfigEntry:
     return entry
 
 
-async def test_reconfigure_shows_form(hass, enable_custom_integrations):
+async def test_reconfigure_shows_form(hass):
     entry = _existing_entry(hass)
     result = await entry.start_reconfigure_flow(hass)
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "reconfigure"
 
 
-async def test_reconfigure_success(hass, mock_api_client, enable_custom_integrations):
+async def test_reconfigure_success(hass, mock_api_client):
     entry = _existing_entry(hass)
     with _patch_client() as mock:
         instance = mock.return_value
@@ -145,7 +143,7 @@ async def test_reconfigure_success(hass, mock_api_client, enable_custom_integrat
     assert entry.data["docker_host"] == "tcp://192.168.1.10:2375"
 
 
-async def test_step_user_duplicate_spelling_aborts(hass, enable_custom_integrations):
+async def test_step_user_duplicate_spelling_aborts(hass):
     _existing_entry(hass)
     with _patch_client() as mock:
         instance = mock.return_value
@@ -161,9 +159,7 @@ async def test_step_user_duplicate_spelling_aborts(hass, enable_custom_integrati
     assert result["reason"] == "already_configured"
 
 
-async def test_step_user_remote_host_success(
-    hass, mock_api_client, enable_custom_integrations
-):
+async def test_step_user_remote_host_success(hass, mock_api_client):
     with _patch_client() as mock:
         instance = mock.return_value
         instance.async_connect = AsyncMock()
@@ -180,7 +176,7 @@ async def test_step_user_remote_host_success(
     mock.assert_called_once_with(docker_host_url="tcp://192.168.1.10:2375")
 
 
-async def test_step_user_invalid_host(hass, enable_custom_integrations):
+async def test_step_user_invalid_host(hass):
     with _patch_client() as mock:
         flow = await _start_user_flow(hass)
         result = await hass.config_entries.flow.async_configure(
@@ -192,7 +188,7 @@ async def test_step_user_invalid_host(hass, enable_custom_integrations):
     mock.assert_not_called()
 
 
-async def test_reconfigure_invalid_host(hass, enable_custom_integrations):
+async def test_reconfigure_invalid_host(hass):
     entry = _existing_entry(hass)
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(

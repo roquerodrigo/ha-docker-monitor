@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.docker_monitor.const import DOMAIN, STALE_DEVICE_GRACE_PERIOD
 from custom_components.docker_monitor.stale_device_remover import (

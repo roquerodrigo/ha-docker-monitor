@@ -12,8 +12,6 @@ from custom_components.docker_monitor.const import DOMAIN
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 SAMPLE_CONTAINER: dict = {
     "name": "prometheus",
     "container_id": "346ee219ec9f",
@@ -48,16 +46,20 @@ SAMPLE_PAYLOAD: dict = {
 }
 
 
+@pytest.fixture(autouse=True)
+def fail_on_deprecated_usage(caplog) -> Generator:
+    yield
+    assert not [
+        record.getMessage()
+        for phase in ("setup", "call")
+        for record in caplog.get_records(phase)
+        if record.name == "homeassistant.helpers.frame"
+    ]
+
+
 @pytest.fixture
 def sample_payload() -> dict:
     return copy.deepcopy(SAMPLE_PAYLOAD)
-
-
-@pytest.fixture
-def enable_custom_integrations(hass) -> None:
-    from homeassistant.loader import DATA_CUSTOM_COMPONENTS
-
-    hass.data.pop(DATA_CUSTOM_COMPONENTS, None)
 
 
 @pytest.fixture
@@ -93,8 +95,8 @@ def mock_api_client(sample_payload) -> Generator:
 
 
 @pytest.fixture
-async def setup_integration(hass, mock_api_client, enable_custom_integrations):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def setup_integration(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,

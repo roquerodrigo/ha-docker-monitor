@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import voluptuous as vol
+import probatio
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.helpers import selector
@@ -41,9 +41,9 @@ class DockerMonitorOptionsFlow(OptionsFlow):
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_SCAN_INTERVAL,
                         default=current_value,
                     ): selector.NumberSelector(
@@ -56,7 +56,7 @@ class DockerMonitorOptionsFlow(OptionsFlow):
                     ),
                     # A suggested value instead of a default, so clearing the
                     # field removes the suffix rather than restoring it.
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_DEVICE_NAME_SUFFIX,
                         description={"suggested_value": current_suffix},
                     ): selector.TextSelector(),

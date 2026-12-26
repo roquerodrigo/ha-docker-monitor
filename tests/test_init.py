@@ -84,10 +84,8 @@ async def test_unload_entry_closes_client(hass, setup_integration, mock_api_clie
     mock_api_client.async_close.assert_awaited_once()
 
 
-async def test_setup_retries_when_connect_fails(
-    hass, mock_api_client, enable_custom_integrations
-):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def test_setup_retries_when_connect_fails(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.docker_monitor.const import DOMAIN
     from custom_components.docker_monitor.exceptions import (
@@ -110,10 +108,8 @@ async def test_setup_retries_when_connect_fails(
     assert entry.state == ConfigEntryState.SETUP_RETRY
 
 
-async def test_setup_closes_client_when_first_refresh_fails(
-    hass, mock_api_client, enable_custom_integrations
-):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def test_setup_closes_client_when_first_refresh_fails(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.docker_monitor.const import DOMAIN
     from custom_components.docker_monitor.exceptions import (
@@ -153,13 +149,11 @@ async def test_scan_interval_defaults(hass, setup_integration):
     )
 
 
-async def test_scan_interval_from_options(
-    hass, mock_api_client, enable_custom_integrations
-):
+async def test_scan_interval_from_options(hass, mock_api_client):
     from datetime import timedelta
 
     from homeassistant.const import CONF_SCAN_INTERVAL
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.docker_monitor.const import DOMAIN
 
@@ -176,10 +170,8 @@ async def test_scan_interval_from_options(
     assert entry.runtime_data.coordinator.update_interval == timedelta(seconds=60)
 
 
-async def test_migrate_socket_path_entry(
-    hass, mock_api_client, enable_custom_integrations
-):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def test_migrate_socket_path_entry(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.docker_monitor.const import DOMAIN
 
@@ -201,10 +193,8 @@ async def test_migrate_socket_path_entry(
     assert entry.unique_id == "unix_var_run_docker_sock"
 
 
-async def test_migrate_keeps_custom_title(
-    hass, mock_api_client, enable_custom_integrations
-):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def test_migrate_keeps_custom_title(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.docker_monitor.const import DOMAIN
 
@@ -222,10 +212,8 @@ async def test_migrate_keeps_custom_title(
     assert entry.title == "Home server"
 
 
-async def test_migrate_refuses_future_version(
-    hass, mock_api_client, enable_custom_integrations
-):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def test_migrate_refuses_future_version(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.docker_monitor.const import DOMAIN
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-import voluptuous as vol
+import probatio
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
@@ -28,11 +28,11 @@ if TYPE_CHECKING:
     from .data import DockerMonitorConfigData, DockerMonitorConfigEntry
 
 
-def _docker_host_schema(default_url: str | None = None) -> vol.Schema:
+def _docker_host_schema(default_url: str | None = None) -> probatio.Schema:
     """Build the Docker host schema, optionally pre-filled."""
-    return vol.Schema(
+    return probatio.Schema(
         {
-            vol.Required(
+            probatio.Required(
                 CONF_DOCKER_HOST,
                 default=default_url or DEFAULT_DOCKER_HOST,
             ): selector.TextSelector(
