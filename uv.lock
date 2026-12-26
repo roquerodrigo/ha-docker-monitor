@@ -1087,7 +1087,7 @@ wheels = [
 
 [[package]]
 name = "ha-docker-monitor"
-version = "1.5.1"
+version = "2.0.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

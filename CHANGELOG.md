@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.0.0](https://github.com/roquerodrigo/ha-docker-monitor/compare/v1.5.1...v2.0.0) (2026-12-26)
+
+This release requires Home Assistant 2026.12.3 or newer, restores entities of returning containers, and improves connection handling, error messages and diagnostics privacy.
+
+### Breaking changes
+
+- Home Assistant 2026.12.3 or newer is now required, so update Home Assistant before installing this version. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+
+### Improvements
+
+- The aiodocker library is now pinned to version 0.27.0, replacing the previous minimum of 0.23.0. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Setup and update errors are now translated, explain the cause, such as a refused request, and no longer quote the host address. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- The setup, reconfiguration and options forms now describe their fields. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Diagnostics no longer include the host address, entry title, device name suffix or image registries. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- An entry still named after its address is now renamed when the address is reconfigured. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Debug logging enabled from the integration page now includes messages from the aiodocker library. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+
+### Bug fixes
+
+- Containers that return after their device was removed now get their entities back without reloading the integration. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- An outage of the Docker host no longer causes devices of recently missing containers to be removed. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- A container recreated with another image now shows the current image on its device. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- A Docker host that stops answering no longer freezes the updates of its entry. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Unexpected answers from Docker no longer leave a connection open on each attempt to set up the integration. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Reconfigured entries, including those changed earlier, now block adding their new address twice and allow adding the old one again. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Reconfiguring a Docker host now reloads its entry once instead of twice. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Addresses with an invalid port or an unclosed IPv6 bracket are now reported as invalid instead of causing errors. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Addresses with an uppercase scheme, such as TCP://, are now accepted. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Devices can now be deleted while their entry is not loaded, instead of ending in an error. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Diagnostics can now be downloaded when the integration failed to set up. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+- Browsers now load the updated dashboard card whenever its content changes, instead of keeping a cached copy. ([#96](https://github.com/roquerodrigo/ha-docker-monitor/pull/96))
+
 ## [1.5.1](https://github.com/roquerodrigo/ha-docker-monitor/compare/v1.5.0...v1.5.1) (2026-11-26)
 
 ### Bug fixes
