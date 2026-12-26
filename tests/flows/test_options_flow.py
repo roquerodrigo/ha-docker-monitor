@@ -69,7 +69,8 @@ async def test_the_suffix_renames_the_containers_until_it_is_cleared(
 
 
 async def test_new_options_set_the_entry_up_once(hass, loaded_entry, daemon):
-    await _save(hass, loaded_entry, {"scan_interval": 60})
+    await _save(hass, loaded_entry, {"scan_interval": 60.0})
     assert len(daemon.clients) == 2
+    assert isinstance(loaded_entry.options["scan_interval"], int)
     coordinator = loaded_entry.runtime_data.coordinator
     assert coordinator.update_interval == timedelta(seconds=60)

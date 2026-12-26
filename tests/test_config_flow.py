@@ -3,6 +3,7 @@ from datetime import timedelta
 import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.docker_monitor.api import client
 from custom_components.docker_monitor.const import DOMAIN
@@ -132,9 +133,20 @@ async def test_the_address_left_behind_can_be_added_again_and_the_new_one_cannot
     assert (await _add(hass, SOCKET_URL))["type"] is FlowResultType.CREATE_ENTRY
 
 
+@pytest.mark.parametrize(
+    ("docker_host", "unique_id"),
+    [(OTHER_URL, None), (f"{OTHER_URL}/", "tcp_192_0_2_10_2375")],
+)
 async def test_reconfiguring_to_the_address_of_another_entry_is_refused(
-    hass, network, config_entry, other_entry
+    hass, network, config_entry, docker_host, unique_id
 ):
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={"docker_host": docker_host},
+        unique_id=unique_id,
+        version=2,
+        minor_version=2,
+    ).add_to_hass(hass)
     result = await _reconfigure(hass, config_entry, OTHER_URL)
     assert result["reason"] == "already_configured"
     assert config_entry.data == {"docker_host": SOCKET_URL}
