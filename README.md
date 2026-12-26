@@ -95,7 +95,7 @@ Home Assistant connects to Docker before saving, so a wrong address is reported 
 
 Add the integration once for each machine. Each entry is named after its address.
 
-To point an entry at a new address, open the integration and select **Reconfigure**. Docker has no password, so Home Assistant never asks you to sign in again.
+To point an entry at a new address, open the integration and select **Reconfigure**. An address another entry already uses is refused. Docker has no password, so Home Assistant never asks you to sign in again.
 
 ## Options
 
@@ -110,7 +110,7 @@ With the suffix `NAS`, the container `grafana` becomes the device "grafana @ NAS
 
 ## Entities
 
-Each running container becomes a device named after the container. The device page shows the image as the manufacturer and the full image reference as the version.
+Each running container becomes a device named after the container. The device page shows the image as the manufacturer and the full image reference as the version, and follows the container when it is recreated with another image.
 
 | Entity    | Type          | Shows                                                                                                   |
 |-----------|---------------|---------------------------------------------------------------------------------------------------------|
@@ -123,7 +123,7 @@ Each running container becomes a device named after the container. The device pa
 
 Health shows a problem for any status other than healthy, including while Docker is still running the first checks after a start.
 
-When a container stops, its entities become unavailable and its device stays. A container you delete from Docker loses its device five minutes later.
+When a container stops, its entities become unavailable and its device stays. A container you delete from Docker loses its device about five minutes later. If it comes back after that, its device and entities come back with it.
 
 ## Dashboard card
 
@@ -161,7 +161,9 @@ If a machine does not answer within 30 seconds, its entities become unavailable 
 
 ## Troubleshooting
 
-**Setup says "Unable to connect to Docker".** Home Assistant cannot reach the address. With the socket, check that it is mounted into the Home Assistant container at that path. With a proxy, check that its port is reachable from Home Assistant and that `CONTAINERS: 1` is set, since the proxy refuses the container list without it.
+**Setup says "Unable to connect to Docker".** Home Assistant cannot reach the address. With the socket, check that it is mounted into the Home Assistant container at that path. With a proxy, check that its port is reachable from Home Assistant.
+
+**Setup says "Docker answered but refused the request".** With a proxy, check that `CONTAINERS: 1` is set, since it refuses the container list without it.
 
 **Setup says "Enter a socket path or a `unix://`, `tcp://`, `http://` or `https://` URL".** The address uses a scheme the integration does not support, such as `ssh://`, or has no host.
 
@@ -171,7 +173,7 @@ If a machine does not answer within 30 seconds, its entities become unavailable 
 
 **I cannot delete a container's device.** You can delete it only while the container is not running.
 
-**Something else is wrong.** Enable debug logging on the integration page, reproduce the problem, then download the diagnostics and attach both to an [issue](https://github.com/roquerodrigo/ha-docker-monitor/issues). The diagnostics hold the Docker host address and the names, images and usage of your containers, so review them before sharing.
+**Something else is wrong.** Enable debug logging on the integration page, reproduce the problem, then download the diagnostics and attach both to an [issue](https://github.com/roquerodrigo/ha-docker-monitor/issues). The diagnostics leave out the address of the Docker host, the device name suffix and the registry of each image. They hold the names, images and usage of your containers, and the log may name your entries, so review both before sharing.
 
 ## Known limitations
 
