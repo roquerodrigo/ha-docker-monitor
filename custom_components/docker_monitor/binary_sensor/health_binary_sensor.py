@@ -1,6 +1,4 @@
-"""Health check binary sensor for a Docker container."""
-
-from __future__ import annotations
+"""Health check binary sensor of a container."""
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -8,29 +6,28 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.const import EntityCategory
 
-from ..entity import DockerMonitorEntity
+from ..entities import DockerMonitorContainerEntity
+
+_HEALTHY = "healthy"
 
 
-class DockerMonitorHealthBinarySensor(DockerMonitorEntity, BinarySensorEntity):
-    """Binary sensor reflecting the Docker health check status."""
+class DockerMonitorHealthBinarySensor(DockerMonitorContainerEntity, BinarySensorEntity):
+    """Whether the health check of a container reports a problem."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_translation_key = "health"
     _attr_icon = "mdi:heart-pulse"
+    _attr_translation_key = "health"
 
     @property
     def unique_id(self) -> str:
-        """Return unique ID."""
+        """Return a unique id derived from the config entry and the container name."""
         return f"{self.coordinator.config_entry.entry_id}_{self._container_name}_health"
 
     @property
     def is_on(self) -> bool | None:
-        """Return True when the container is unhealthy (problem device class)."""
+        """Return whether the container is anything but healthy."""
         container = self._container
-        if container is None:
+        if container is None or container.health_status is None:
             return None
-        health = container["health_status"]
-        if health is None:
-            return None
-        return health != "healthy"
+        return container.health_status != _HEALTHY

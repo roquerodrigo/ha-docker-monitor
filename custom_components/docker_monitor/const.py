@@ -1,7 +1,5 @@
 """Constants for docker_monitor."""
 
-from __future__ import annotations
-
 from datetime import timedelta
 from logging import Logger, getLogger
 

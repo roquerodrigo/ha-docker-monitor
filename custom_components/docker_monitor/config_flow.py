@@ -1,48 +1,24 @@
 """Config flow for docker_monitor."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, cast
 
-import probatio
-from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.core import callback
-from homeassistant.helpers import selector
 
-from .api import DockerMonitorApiClient
-from .const import (
-    CONF_DOCKER_HOST,
-    CONFIG_ENTRY_VERSION,
-    DEFAULT_DOCKER_HOST,
-    DOMAIN,
-    LOGGER,
-)
-from .docker_host import DockerHost
-from .exceptions import (
+from .api import (
+    DockerMonitorApiClient,
     DockerMonitorApiClientCommunicationError,
     DockerMonitorApiClientError,
 )
-from .options_flow import DockerMonitorOptionsFlow
+from .connection import DockerMonitorDockerHost
+from .const import CONFIG_ENTRY_VERSION, DOMAIN, LOGGER
+from .flows import DockerMonitorOptionsFlow, build_docker_host_schema
 
 if TYPE_CHECKING:
-    from .data import DockerMonitorConfigData, DockerMonitorConfigEntry
+    from .models import DockerMonitorConfigData, DockerMonitorConfigEntry
 
 
-def _docker_host_schema(default_url: str | None = None) -> probatio.Schema:
-    """Build the Docker host schema, optionally pre-filled."""
-    return probatio.Schema(
-        {
-            probatio.Required(
-                CONF_DOCKER_HOST,
-                default=default_url or DEFAULT_DOCKER_HOST,
-            ): selector.TextSelector(
-                selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT),
-            ),
-        },
-    )
-
-
-class DockerMonitorFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
+class DockerMonitorFlowHandler(ConfigFlow, domain=DOMAIN):
     """Config flow for Docker Monitor."""
 
     VERSION = CONFIG_ENTRY_VERSION
@@ -50,20 +26,22 @@ class DockerMonitorFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(
-        config_entry: DockerMonitorConfigEntry,  # noqa: ARG004
+        config_entry: DockerMonitorConfigEntry,  # noqa: ARG004 -- part of the signature Home Assistant calls
     ) -> DockerMonitorOptionsFlow:
         """Return the options flow handler."""
         return DockerMonitorOptionsFlow()
 
-    async def async_step_user(  # type: ignore[override]  # narrowed user_input type
+    # Home Assistant declares ``dict[str, Any] | None`` for the input of the
+    # steps; the narrower type is what the form schema guarantees.
+    async def async_step_user(  # type: ignore[override]
         self,
         user_input: DockerMonitorConfigData | None = None,
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            docker_host = DockerHost(user_input["docker_host"])
+            docker_host = DockerMonitorDockerHost(user_input["docker_host"])
             errors = await self._validate(docker_host)
             if not errors:
                 await self.async_set_unique_id(docker_host.unique_id)
@@ -75,21 +53,21 @@ class DockerMonitorFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_docker_host_schema(),
+            data_schema=build_docker_host_schema(),
             errors=errors,
         )
 
     async def async_step_reconfigure(
         self,
         user_input: DockerMonitorConfigData | None = None,
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Allow editing the Docker host of an existing entry."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
         existing = cast("DockerMonitorConfigData", entry.data)
 
         if user_input is not None:
-            docker_host = DockerHost(user_input["docker_host"])
+            docker_host = DockerMonitorDockerHost(user_input["docker_host"])
             errors = await self._validate(docker_host)
             if not errors:
                 return self.async_update_reload_and_abort(
@@ -99,20 +77,18 @@ class DockerMonitorFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_docker_host_schema(
-                default_url=existing.get("docker_host"),
-            ),
+            data_schema=build_docker_host_schema(existing["docker_host"]),
             errors=errors,
         )
 
-    async def _validate(self, docker_host: DockerHost) -> dict[str, str]:
+    async def _validate(self, docker_host: DockerMonitorDockerHost) -> dict[str, str]:
         """Test the connection to the Docker daemon."""
         if not docker_host.is_supported:
             return {"base": "invalid_host"}
         client = DockerMonitorApiClient(docker_host_url=docker_host.url)
         try:
             await client.async_connect()
-            await client.async_list_container_names()
+            await client.async_list_container_states()
         except DockerMonitorApiClientCommunicationError as exception:
             LOGGER.error("Failed to connect to Docker: %s", exception)
             return {"base": "connection"}

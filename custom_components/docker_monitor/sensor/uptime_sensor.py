@@ -1,33 +1,29 @@
-"""Uptime sensor for a Docker container."""
-
-from __future__ import annotations
+"""Uptime sensor of a container."""
 
 from typing import TYPE_CHECKING
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 
-from ..entity import DockerMonitorEntity
+from ..entities import DockerMonitorContainerEntity
 
 if TYPE_CHECKING:
     from datetime import datetime
 
 
-class DockerMonitorUptimeSensor(DockerMonitorEntity, SensorEntity):
-    """Moment the container last started."""
+class DockerMonitorUptimeSensor(DockerMonitorContainerEntity, SensorEntity):
+    """Moment a container last started."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
-    _attr_translation_key = "uptime"
     _attr_icon = "mdi:timer-outline"
+    _attr_translation_key = "uptime"
 
     @property
     def unique_id(self) -> str:
-        """Return unique ID."""
+        """Return a unique id derived from the config entry and the container name."""
         return f"{self.coordinator.config_entry.entry_id}_{self._container_name}_uptime"
 
     @property
     def native_value(self) -> datetime | None:
         """Return when the container last started."""
         container = self._container
-        if container is None:
-            return None
-        return container["started_at"]
+        return container.started_at if container else None

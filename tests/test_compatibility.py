@@ -7,9 +7,7 @@ the URL stored in the dashboards.
 """
 
 from http import HTTPStatus
-from unittest.mock import patch
 
-import aiodocker
 import pytest
 from homeassistant.components.lovelace import LOVELACE_DATA
 from homeassistant.config_entries import ConfigEntryState
@@ -18,7 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
-from tests.docker_daemon import DockerDaemon
+from tests.docker_daemon import DockerDaemon, serve
 
 SOCKET_URL = "unix:///var/run/docker.sock"
 REMOTE_URL = "tcp://192.0.2.10:2375"
@@ -49,7 +47,6 @@ SENSORS = {
 async def daemons(socket_enabled):
     """Serve one Docker for each address the entries hold."""
     daemons = {}
-    runners = []
     for url, containers in (
         (SOCKET_URL, LOCAL_CONTAINERS),
         (REMOTE_URL, REMOTE_CONTAINERS),
@@ -59,16 +56,8 @@ async def daemons(socket_enabled):
             daemon.run(container, **description)
         daemon.run("backup", state="exited")
         daemon.run("myproject-backup-run-a1b2c3d4e5f6")
-        runners.append(await daemon.async_start())
-    docker = aiodocker.Docker
-
-    def connect(url, **kwargs):
-        return docker(url=daemons[url].url, **kwargs)
-
-    with patch("aiodocker.Docker", side_effect=connect):
+    async with serve(daemons):
         yield daemons
-    for runner in runners:
-        await runner.cleanup()
 
 
 @pytest.fixture
