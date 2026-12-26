@@ -41,3 +41,13 @@ async def test_an_entry_that_is_right_stays_as_it_is(hass, network):
     entry = _entry(hass, SOCKET_URL, "unix_var_run_docker_sock")
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.unique_id == "unix_var_run_docker_sock"
+
+
+async def test_two_entries_with_swapped_addresses_get_their_own_ids(hass, network):
+    first = _entry(hass, OTHER_URL, "unix_var_run_docker_sock")
+    second = _entry(hass, SOCKET_URL, "tcp_192_0_2_10_2375")
+    assert await hass.config_entries.async_setup(first.entry_id)
+    await hass.async_block_till_done()
+    assert (first.state, second.state) == (ConfigEntryState.LOADED,) * 2
+    assert first.unique_id == "tcp_192_0_2_10_2375"
+    assert second.unique_id == "unix_var_run_docker_sock"
