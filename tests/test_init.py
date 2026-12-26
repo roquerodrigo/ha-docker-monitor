@@ -64,8 +64,10 @@ async def test_reloading_and_unloading(hass, loaded_entry, daemon):
     await hass.async_block_till_done(wait_background_tasks=True)
     assert loaded_entry.state is ConfigEntryState.LOADED
     assert len(daemon.open_clients) == 1
+    coordinator = loaded_entry.runtime_data.coordinator
     assert await hass.config_entries.async_unload(loaded_entry.entry_id)
     assert loaded_entry.state is ConfigEntryState.NOT_LOADED
+    assert coordinator._listeners == {}
     assert daemon.open_clients == []
 
 
