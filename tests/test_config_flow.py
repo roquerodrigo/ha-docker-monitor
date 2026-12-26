@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
+from custom_components.docker_monitor.api import client
 from custom_components.docker_monitor.const import DOMAIN
 from tests.conftest import OTHER_URL, SOCKET_URL
 
@@ -67,14 +70,32 @@ async def test_the_host_of_an_entry_with_another_id_is_refused(
     assert result["reason"] == "already_configured"
 
 
-async def test_a_host_that_fails_can_be_tried_again(hass, network, daemon):
-    daemon.fail("/version")
+@pytest.mark.parametrize(
+    ("break_docker", "error"),
+    [
+        (lambda daemon: daemon.fail("/containers/json", status=403), "refused"),
+        (lambda daemon: daemon.answer("/containers/json", [1]), "unknown"),
+        (lambda daemon: daemon.frozen.add("/containers/json"), "connection"),
+    ],
+)
+@pytest.mark.usefixtures("network")
+async def test_a_host_that_fails_can_be_tried_again(
+    hass, daemon, monkeypatch, break_docker, error
+):
+    monkeypatch.setattr(client, "REQUEST_TIMEOUT", timedelta(seconds=0.1))
+    break_docker(daemon)
     result = await _add(hass, SOCKET_URL)
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "connection"}
+    assert result["errors"] == {"base": error}
+    [field] = result["data_schema"].schema
+    assert field.default() == SOCKET_URL
+    assert daemon.open_clients == []
+
     daemon.failures.clear()
+    daemon.frozen.clear()
     result = await _submit(hass, result, SOCKET_URL)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(daemon.open_clients) == 1
 
 
 @pytest.mark.parametrize("docker_host", INVALID_HOSTS)

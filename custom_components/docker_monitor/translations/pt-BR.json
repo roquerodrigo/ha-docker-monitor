@@ -19,6 +19,7 @@
         "error": {
             "connection": "Não foi possível conectar ao Docker. Verifique o caminho do socket ou a URL.",
             "invalid_host": "Informe um caminho de socket ou uma URL `unix://`, `tcp://`, `http://` ou `https://`.",
+            "refused": "O Docker respondeu, mas recusou a solicitação. Se houver um proxy na frente dele, permita a listagem dos contêineres.",
             "unknown": "Erro inesperado."
         },
         "abort": {
@@ -62,6 +63,14 @@
             "health": {
                 "name": "Saúde"
             }
+        }
+    },
+    "exceptions": {
+        "invalid_host": {
+            "message": "O endereço deste host Docker não é válido. Reconfigure a entrada com um caminho de socket ou uma URL."
+        },
+        "update_failed": {
+            "message": "Não foi possível atualizar os contêineres. {error}"
         }
     }
 }

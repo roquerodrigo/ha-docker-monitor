@@ -9,6 +9,8 @@ if TYPE_CHECKING:
 
     from aiodocker.containers import DockerContainer
 
+    from ...models import JsonValue
+
 
 def parse_container_states(containers: Iterable[DockerContainer]) -> dict[str, str]:
     """Return the state of every container somebody named, by container name."""
@@ -27,7 +29,9 @@ def parse_container_states(containers: Iterable[DockerContainer]) -> dict[str, s
 def _read_name(container: DockerContainer) -> str | None:
     """Return the primary name, which Docker lists with a leading slash."""
     try:
-        names: list[str] | None = container["Names"]
+        names: JsonValue = container["Names"]
     except KeyError:
         return None
-    return names[0].lstrip("/") if names else None
+    if not isinstance(names, list) or not names or not isinstance(names[0], str):
+        return None
+    return names[0].lstrip("/")
