@@ -35,7 +35,7 @@ async def async_setup_entry(
 ) -> bool:
     """Set up a Docker host from a config entry."""
     integration = async_get_loaded_integration(hass, entry.domain)
-    await DockerMonitorCardRegistration(hass, str(integration.version)).async_register()
+    await DockerMonitorCardRegistration(hass).async_register(str(integration.version))
 
     config = cast("DockerMonitorConfigData", entry.data)
     options = cast("DockerMonitorOptionsData", entry.options)
@@ -89,13 +89,12 @@ async def async_unload_entry(
 
 async def async_remove_entry(
     hass: HomeAssistant,
-    entry: DockerMonitorConfigEntry,
+    entry: DockerMonitorConfigEntry,  # noqa: ARG001 -- part of the signature Home Assistant calls
 ) -> None:
     """Take the card out of the dashboards when the last entry is removed."""
     if hass.config_entries.async_entries(DOMAIN):
         return
-    integration = async_get_loaded_integration(hass, entry.domain)
-    await DockerMonitorCardRegistration(hass, str(integration.version)).async_remove()
+    await DockerMonitorCardRegistration(hass).async_remove()
 
 
 async def async_remove_config_entry_device(

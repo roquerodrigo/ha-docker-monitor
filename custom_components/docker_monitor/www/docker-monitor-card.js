@@ -723,8 +723,8 @@ class DockerMonitorCardEditor extends HTMLElement {
   }
 }
 
-// The module is evaluated once per URL, and the URL carries the integration
-// version: upgrading without a restart loads it a second time.
+// The module is evaluated once per URL, and the URL changes with the integration
+// version and with this file: a page left open during an upgrade loads it again.
 if (!customElements.get("docker-monitor-card")) {
   customElements.define("docker-monitor-card", DockerMonitorCard);
   customElements.define("docker-monitor-card-editor", DockerMonitorCardEditor);
