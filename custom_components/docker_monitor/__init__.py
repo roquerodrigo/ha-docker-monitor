@@ -1,7 +1,5 @@
 """Docker Monitor integration for Home Assistant."""
 
-from __future__ import annotations
-
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
@@ -9,62 +7,54 @@ from homeassistant.const import CONF_SCAN_INTERVAL, Platform
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.loader import async_get_loaded_integration
 
-from .api import DockerMonitorApiClient
-from .card_registration import DockerMonitorCardRegistration
+from .api import DockerMonitorApiClient, DockerMonitorApiClientError
+from .card import DockerMonitorCardRegistration
 from .const import CONFIG_ENTRY_VERSION, DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
-from .coordinator import DockerMonitorDataUpdateCoordinator
-from .data import DockerMonitorData
-from .docker_host import DockerHost
-from .exceptions import DockerMonitorApiClientError
+from .coordinators import DockerMonitorContainersCoordinator
+from .devices import container_name_of
+from .migrations import migrate_socket_path
+from .models import DockerMonitorData
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from homeassistant.helpers.device_registry import DeviceEntry
+    from homeassistant.helpers.device_registry import AnyDeviceEntry
 
-    from .data import (
+    from .models import (
         DockerMonitorConfigData,
         DockerMonitorConfigEntry,
-        DockerMonitorPayload,
+        DockerMonitorOptionsData,
     )
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS: tuple[Platform, ...] = (Platform.BINARY_SENSOR, Platform.SENSOR)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: DockerMonitorConfigEntry,
 ) -> bool:
-    """Set up Docker Monitor from a config entry."""
+    """Set up a Docker host from a config entry."""
     integration = async_get_loaded_integration(hass, entry.domain)
     await DockerMonitorCardRegistration(hass, str(integration.version)).async_register()
 
     config = cast("DockerMonitorConfigData", entry.data)
-    scan_interval_seconds: int = int(
-        entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS),
-    )
-
+    options = cast("DockerMonitorOptionsData", entry.options)
     client = DockerMonitorApiClient(docker_host_url=config["docker_host"])
     try:
         await client.async_connect()
     except DockerMonitorApiClientError as exception:
         message = f"Failed to connect to Docker at {config['docker_host']}"
         raise ConfigEntryNotReady(message) from exception
-    # Registered before the first refresh so the client's aiohttp session is
-    # closed on any setup failure from here on, not only on a clean unload.
     entry.async_on_unload(client.async_close)
-
-    coordinator = DockerMonitorDataUpdateCoordinator(
+    coordinator = DockerMonitorContainersCoordinator(
         hass=hass,
-        entry=entry,
-        scan_interval=timedelta(seconds=scan_interval_seconds),
-    )
-    entry.runtime_data = DockerMonitorData(
+        config_entry=entry,
         client=client,
-        coordinator=coordinator,
-        integration=integration,
+        scan_interval=timedelta(
+            seconds=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS),
+        ),
     )
-
     await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = DockerMonitorData(coordinator=coordinator)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
@@ -73,7 +63,6 @@ async def async_setup_entry(
         coordinator.async_refresh(),
         name=f"{DOMAIN} first resource sample",
     )
-
     return True
 
 
@@ -81,19 +70,9 @@ async def async_migrate_entry(
     hass: HomeAssistant,
     entry: DockerMonitorConfigEntry,
 ) -> bool:
-    """Migrate an entry from the socket path to the Docker host URL."""
-    if entry.version > CONFIG_ENTRY_VERSION:
-        return False
-    if entry.version == 1:
-        socket_path = str(entry.data["socket_path"])
-        docker_host = DockerHost(socket_path)
-        hass.config_entries.async_update_entry(
-            entry,
-            data={"docker_host": docker_host.url},
-            title=docker_host.url if entry.title == socket_path else entry.title,
-            unique_id=docker_host.unique_id,
-            version=2,
-        )
+    """Bring an entry of an earlier version to the current one."""
+    if entry.version < CONFIG_ENTRY_VERSION:
+        migrate_socket_path(hass, entry)
     return True
 
 
@@ -101,14 +80,7 @@ async def async_unload_entry(
     hass: HomeAssistant,
     entry: DockerMonitorConfigEntry,
 ) -> bool:
-    """
-    Handle removal of an entry.
-
-    The API client is not closed here: the ``entry.async_on_unload`` hook
-    registered during setup closes it after the platforms have unloaded, and
-    only when unloading succeeds — an in-flight poll never crosses a closed
-    session, and a failed unload keeps a usable client.
-    """
+    """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
@@ -116,7 +88,7 @@ async def async_remove_entry(
     hass: HomeAssistant,
     entry: DockerMonitorConfigEntry,
 ) -> None:
-    """Clean up the card registration when the last entry is removed."""
+    """Take the card out of the dashboards when the last entry is removed."""
     if hass.config_entries.async_entries(DOMAIN):
         return
     integration = async_get_loaded_integration(hass, entry.domain)
@@ -132,26 +104,14 @@ async def async_reload_entry(
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant,  # noqa: ARG001 -- HA device-removal contract requires this parameter
+    hass: HomeAssistant,  # noqa: ARG001 -- part of the signature Home Assistant calls
     entry: DockerMonitorConfigEntry,
-    device_entry: DeviceEntry,
+    device_entry: AnyDeviceEntry,
 ) -> bool:
     """
-    Allow removing a device whose container Docker no longer reports.
+    Allow deleting the device of a container that is not running.
 
-    A container still present in the latest payload is refused, since the next
-    update would immediately re-create its device. Any other device — a
-    container that was stopped, renamed or removed — can be deleted. A
-    container that comes back is simply registered again.
+    A running container is refused, since the next refresh would bring its
+    device back.
     """
-    # ``data`` is typed non-optional by the coordinator generic, but is ``None``
-    # until the first successful refresh — narrow defensively.
-    payload: DockerMonitorPayload | None = entry.runtime_data.coordinator.data
-    container_names = {
-        identifier[1]
-        for identifier in device_entry.identifiers
-        if identifier[0] == DOMAIN
-    }
-    if payload is None or not container_names:
-        return True
-    return container_names.isdisjoint(payload["containers"])
+    return container_name_of(device_entry) not in entry.runtime_data.coordinator.data

@@ -1,49 +1,42 @@
 """Binary sensor platform for docker_monitor."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
+
+from homeassistant.core import callback
 
 from .health_binary_sensor import DockerMonitorHealthBinarySensor
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from homeassistant.helpers.entity_platform import AddEntitiesCallback
+    from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from ..data import DockerMonitorConfigEntry
+    from ..models import DockerMonitorConfigEntry
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,  # noqa: ARG001
+    hass: HomeAssistant,  # noqa: ARG001 -- part of the signature Home Assistant calls
     entry: DockerMonitorConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up binary sensor entities."""
+    """Set up a health sensor for each container that has a health check."""
     coordinator = entry.runtime_data.coordinator
     known_containers: set[str] = set()
 
-    def _add_new_entities() -> None:
-        containers = coordinator.data["containers"]
-        # Only containers that already report a health check become "known" —
-        # a container whose health check appears later (e.g. recreated with
-        # one) still gets its sensor on that refresh.
-        new_names = {
+    @callback
+    def _async_add_new_entities() -> None:
+        checked_names = {
             name
-            for name in set(containers) - known_containers
-            if containers[name]["health_status"] is not None
+            for name, container in coordinator.data.items()
+            if container.health_status is not None
         }
-        if not new_names:
-            return
-
-        entities = [
+        new_names = checked_names - known_containers
+        known_containers.update(new_names)
+        async_add_entities(
             DockerMonitorHealthBinarySensor(coordinator, name)
             for name in sorted(new_names)
-        ]
+        )
 
-        known_containers.update(new_names)
-        async_add_entities(entities)
-
-    _add_new_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_add_new_entities))
+    _async_add_new_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_new_entities))

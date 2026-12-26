@@ -1,42 +1,35 @@
-"""CPU usage sensor for a Docker container."""
-
-from __future__ import annotations
+"""CPU usage sensor of a container."""
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE
 
-from ..entity import DockerMonitorEntity
+from ..entities import DockerMonitorContainerEntity
 
 
-class DockerMonitorCpuSensor(DockerMonitorEntity, SensorEntity):
-    """CPU usage percentage for a container."""
+class DockerMonitorCpuSensor(DockerMonitorContainerEntity, SensorEntity):
+    """CPU usage of a container, where 100 % is one fully used CPU."""
 
+    _attr_icon = "mdi:cpu-64-bit"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 1
     _attr_translation_key = "cpu"
-    _attr_icon = "mdi:cpu-64-bit"
 
     @property
     def unique_id(self) -> str:
-        """Return unique ID."""
+        """Return a unique id derived from the config entry and the container name."""
         return f"{self.coordinator.config_entry.entry_id}_{self._container_name}_cpu"
 
     @property
     def native_value(self) -> float | None:
-        """Return CPU usage percentage."""
+        """Return the CPU usage."""
         container = self._container
-        if container is None:
-            return None
-        return container["cpu_percent"]
+        return container.cpu_percent if container else None
 
     @property
     def extra_state_attributes(self) -> dict[str, int] | None:
-        """Expose the number of CPUs the container can use alongside usage."""
+        """Return how many CPUs the container can use."""
         container = self._container
-        if container is None:
+        if container is None or container.online_cpus is None:
             return None
-        online_cpus = container["online_cpus"]
-        if online_cpus is None:
-            return None
-        return {"online_cpus": online_cpus}
+        return {"online_cpus": container.online_cpus}

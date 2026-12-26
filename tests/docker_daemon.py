@@ -1,31 +1,44 @@
 """A Docker Engine API with invented containers, served on the loopback."""
 
 import asyncio
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
+from unittest.mock import patch
 
+import aiodocker
 from aiohttp import web
 
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Callable
+
 MEGABYTE = 1024 * 1024
+API_VERSION = "1.47"
 
 
 class DockerDaemon:
     """
     Answer the requests the integration makes, the way Docker does.
 
-    ``failures`` maps the end of a request path to the status it answers with, and
-    ``frozen`` holds the ends of the paths that never get an answer.
+    ``failures`` maps the end of a request path to the answer it gets instead,
+    and ``frozen`` holds the ends of the paths that never get one.
     """
 
     def __init__(self) -> None:
-        self.port = 0
         self.containers: dict[str, dict] = {}
-        self.failures: dict[str, int] = {}
+        self.failures: dict[str, Callable[[], web.Response]] = {}
         self.frozen: set[str] = set()
         self.requests: list[str] = []
-        self.thaw = asyncio.Event()
+        self.clients: list[aiodocker.Docker] = []
+        self._runner: web.AppRunner | None = None
+        self._port = 0
 
     @property
     def url(self) -> str:
-        return f"tcp://127.0.0.1:{self.port}"
+        return f"tcp://127.0.0.1:{self._port}"
+
+    @property
+    def open_clients(self) -> list[aiodocker.Docker]:
+        return [client for client in self.clients if not client.session.closed]
 
     def run(
         self,
@@ -46,31 +59,48 @@ class DockerDaemon:
             },
         }
 
-    async def async_start(self) -> web.AppRunner:
+    def stop(self, name: str) -> None:
+        self.containers[name]["State"]["Status"] = "exited"
+
+    def start(self, name: str) -> None:
+        self.containers[name]["State"]["Status"] = "running"
+
+    def fail(self, ending: str, status: int = 500) -> None:
+        self.failures[ending] = lambda: web.json_response(
+            {"message": "refused"}, status=status
+        )
+
+    def answer(self, ending: str, body) -> None:
+        self.failures[ending] = lambda: web.json_response(body)
+
+    async def async_start(self) -> None:
         app = web.Application(middlewares=[self._answer])
         app.router.add_get("/version", self._version)
-        app.router.add_get("/v1.47/containers/json", self._list)
-        app.router.add_get("/v1.47/containers/{name}/json", self._inspect)
-        app.router.add_get("/v1.47/containers/{name}/stats", self._stats)
-        app.router.add_get("/v1.47/version", self._version)
-        runner = web.AppRunner(app, shutdown_timeout=0)
-        await runner.setup()
-        await web.TCPSite(runner, "127.0.0.1", self.port).start()
-        self.port = runner.addresses[0][1]
-        return runner
+        app.router.add_get(f"/v{API_VERSION}/version", self._version)
+        app.router.add_get(f"/v{API_VERSION}/containers/json", self._list)
+        app.router.add_get(f"/v{API_VERSION}/containers/{{name}}/json", self._inspect)
+        app.router.add_get(f"/v{API_VERSION}/containers/{{name}}/stats", self._stats)
+        self._runner = web.AppRunner(app, shutdown_timeout=0)
+        await self._runner.setup()
+        await web.TCPSite(self._runner, "127.0.0.1", self._port).start()
+        self._port = self._runner.addresses[0][1]
+
+    async def async_stop(self) -> None:
+        """Go offline; a later start answers on the same address."""
+        await self._runner.cleanup()
 
     @web.middleware
     async def _answer(self, request: web.Request, handler) -> web.StreamResponse:
         self.requests.append(request.path)
         if any(request.path.endswith(ending) for ending in self.frozen):
-            await self.thaw.wait()
-        for ending, status in self.failures.items():
+            await asyncio.Event().wait()
+        for ending, build_answer in self.failures.items():
             if request.path.endswith(ending):
-                return web.json_response({"message": "refused"}, status=status)
+                return build_answer()
         return await handler(request)
 
     async def _version(self, _: web.Request) -> web.Response:
-        return web.json_response({"Version": "27.5.1", "ApiVersion": "1.47"})
+        return web.json_response({"Version": "27.5.1", "ApiVersion": API_VERSION})
 
     async def _list(self, _: web.Request) -> web.Response:
         return web.json_response(
@@ -116,3 +146,22 @@ class DockerDaemon:
                 },
             }
         )
+
+
+@asynccontextmanager
+async def serve(daemons: dict[str, DockerDaemon]) -> AsyncGenerator[None]:
+    """Serve each daemon at the address the integration believes it talks to."""
+    docker = aiodocker.Docker
+
+    def connect(url, **kwargs):
+        daemon = daemons[url]
+        client = docker(url=daemon.url, **kwargs)
+        daemon.clients.append(client)
+        return client
+
+    for daemon in daemons.values():
+        await daemon.async_start()
+    with patch("aiodocker.Docker", side_effect=connect):
+        yield
+    for daemon in daemons.values():
+        await daemon.async_stop()

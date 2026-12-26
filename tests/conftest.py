@@ -1,49 +1,17 @@
-from __future__ import annotations
-
-import copy
-from datetime import UTC, datetime
+from datetime import timedelta
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, patch
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.docker_monitor.const import DOMAIN
+from tests.docker_daemon import DockerDaemon, serve
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import AsyncGenerator, Generator
 
-SAMPLE_CONTAINER: dict = {
-    "name": "prometheus",
-    "container_id": "346ee219ec9f",
-    "image": "prom/prometheus:v2.53.0",
-    "status": "running",
-    "cpu_percent": 0.2,
-    "online_cpus": 4,
-    "memory_usage_mb": 63.7,
-    "memory_limit_mb": 7800.0,
-    "health_status": "healthy",
-    "started_at": datetime(2026, 11, 10, 17, 30, 18, 347365, tzinfo=UTC),
-}
-
-SAMPLE_CONTAINER_NO_HEALTH: dict = {
-    "name": "nginx",
-    "container_id": "bed43db69acb",
-    "image": "nginx:1.27",
-    "status": "running",
-    "cpu_percent": 0.1,
-    "online_cpus": 4,
-    "memory_usage_mb": 40.0,
-    "memory_limit_mb": 7800.0,
-    "health_status": None,
-    "started_at": datetime(2026, 11, 12, 8, 0, tzinfo=UTC),
-}
-
-SAMPLE_PAYLOAD: dict = {
-    "containers": {
-        "prometheus": copy.deepcopy(SAMPLE_CONTAINER),
-        "nginx": copy.deepcopy(SAMPLE_CONTAINER_NO_HEALTH),
-    },
-}
+SOCKET_URL = "unix:///var/run/docker.sock"
+OTHER_URL = "tcp://192.0.2.10:2375"
 
 
 @pytest.fixture(autouse=True)
@@ -58,53 +26,68 @@ def fail_on_deprecated_usage(caplog) -> Generator:
 
 
 @pytest.fixture
-def sample_payload() -> dict:
-    return copy.deepcopy(SAMPLE_PAYLOAD)
+def daemon() -> DockerDaemon:
+    """Docker of the entry, with one container that has a health check."""
+    daemon = DockerDaemon()
+    daemon.run("prometheus", image="prom/prometheus:v2.53.0", health="healthy")
+    daemon.run("nginx", image="nginx:1.27")
+    return daemon
 
 
 @pytest.fixture
-def mock_api_client(sample_payload) -> Generator:
-    with (
-        patch(
-            "custom_components.docker_monitor.DockerMonitorApiClient",
-        ) as mock_class,
-        patch(
-            "custom_components.docker_monitor.config_flow.DockerMonitorApiClient",
-        ) as mock_flow_class,
-    ):
-        instance = mock_class.return_value
-        instance.async_connect = AsyncMock()
-        instance.async_close = AsyncMock()
-        instance.async_list_container_states = AsyncMock(
-            return_value=dict.fromkeys(sample_payload["containers"], "running"),
-        )
-        instance.async_get_container_data = AsyncMock(
-            side_effect=lambda name, **_: copy.deepcopy(
-                sample_payload["containers"][name],
-            ),
-        )
-
-        flow_instance = mock_flow_class.return_value
-        flow_instance.async_connect = AsyncMock()
-        flow_instance.async_close = AsyncMock()
-        flow_instance.async_list_container_names = AsyncMock(
-            return_value=["prometheus"],
-        )
-
-        yield instance
+def other_daemon() -> DockerDaemon:
+    daemon = DockerDaemon()
+    daemon.run("traefik", image="traefik:3.2", health="healthy")
+    return daemon
 
 
 @pytest.fixture
-async def setup_integration(hass, mock_api_client):
-    from pytest_homeassistant.common import MockConfigEntry
+async def network(socket_enabled, daemon, other_daemon) -> AsyncGenerator[None]:
+    """Both daemons, answering at the addresses the entries hold."""
+    async with serve({SOCKET_URL: daemon, OTHER_URL: other_daemon}):
+        yield
 
+
+@pytest.fixture
+def config_entry(hass) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
-        data={"docker_host": "unix:///var/run/docker.sock"},
+        title=SOCKET_URL,
+        data={"docker_host": SOCKET_URL},
+        unique_id="unix_var_run_docker_sock",
         version=2,
-        unique_id="var-run-docker-sock",
     )
     entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
     return entry
+
+
+@pytest.fixture
+def other_entry(hass) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=OTHER_URL,
+        data={"docker_host": OTHER_URL},
+        unique_id="tcp_192_0_2_10_2375",
+        version=2,
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.fixture
+async def loaded_entry(hass, config_entry, network) -> MockConfigEntry:
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return config_entry
+
+
+@pytest.fixture
+def poll(hass, freezer, loaded_entry):
+    """Refresh the loaded entry after some time."""
+
+    async def _poll(after: timedelta = timedelta(seconds=15)) -> None:
+        freezer.tick(after)
+        await loaded_entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    return _poll
