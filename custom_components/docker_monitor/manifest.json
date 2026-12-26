@@ -13,8 +13,12 @@
     "lovelace"
   ],
   "documentation": "https://github.com/roquerodrigo/ha-docker-monitor",
+  "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/roquerodrigo/ha-docker-monitor/issues",
+  "loggers": [
+    "aiodocker"
+  ],
   "requirements": [
     "aiodocker==0.27.0"
   ],
