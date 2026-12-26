@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
@@ -64,3 +66,10 @@ async def test_the_suffix_renames_the_containers_until_it_is_cleared(
     await _save(hass, loaded_entry, {"scan_interval": 60})
     assert loaded_entry.options == {"scan_interval": 60}
     assert device_name() == "prometheus"
+
+
+async def test_new_options_set_the_entry_up_once(hass, loaded_entry, daemon):
+    await _save(hass, loaded_entry, {"scan_interval": 60})
+    assert len(daemon.clients) == 2
+    coordinator = loaded_entry.runtime_data.coordinator
+    assert coordinator.update_interval == timedelta(seconds=60)

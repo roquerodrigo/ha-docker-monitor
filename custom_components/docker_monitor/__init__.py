@@ -57,7 +57,6 @@ async def async_setup_entry(
     entry.runtime_data = DockerMonitorData(coordinator=coordinator)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     entry.async_create_background_task(
         hass,
         coordinator.async_refresh(),
@@ -93,14 +92,6 @@ async def async_remove_entry(
         return
     integration = async_get_loaded_integration(hass, entry.domain)
     await DockerMonitorCardRegistration(hass, str(integration.version)).async_remove()
-
-
-async def async_reload_entry(
-    hass: HomeAssistant,
-    entry: DockerMonitorConfigEntry,
-) -> None:
-    """Reload config entry."""
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_remove_config_entry_device(
