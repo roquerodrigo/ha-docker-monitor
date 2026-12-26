@@ -9,6 +9,7 @@ from .api import (
     DockerMonitorApiClient,
     DockerMonitorApiClientCommunicationError,
     DockerMonitorApiClientError,
+    DockerMonitorApiClientResponseError,
 )
 from .connection import DockerMonitorDockerHost
 from .const import CONF_DOCKER_HOST, DEFAULT_DOCKER_HOST, DOMAIN, LOGGER
@@ -103,16 +104,19 @@ class DockerMonitorFlowHandler(ConfigFlow, domain=DOMAIN):
         """Test the address and return the form errors, empty on success."""
         if not docker_host.is_supported:
             return {"base": "invalid_host"}
-        client = DockerMonitorApiClient(docker_host_url=docker_host.url)
         try:
-            await client.async_connect()
-            await client.async_list_container_states()
+            client = DockerMonitorApiClient(docker_host.url)
+            try:
+                await client.async_list_container_states()
+            finally:
+                await client.async_close()
         except DockerMonitorApiClientCommunicationError as exception:
-            LOGGER.error("Failed to connect to Docker: %s", exception)
+            LOGGER.debug("Docker unreachable: %s", exception)
             return {"base": "connection"}
+        except DockerMonitorApiClientResponseError as exception:
+            LOGGER.debug("Docker refused the request: %s", exception)
+            return {"base": "refused"}
         except DockerMonitorApiClientError:
-            LOGGER.exception("Failed to validate Docker host")
+            LOGGER.exception("Failed to validate the Docker host")
             return {"base": "unknown"}
-        finally:
-            await client.async_close()
         return {}

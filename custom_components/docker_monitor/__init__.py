@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.const import CONF_SCAN_INTERVAL, Platform
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.loader import async_get_loaded_integration
 
 from .api import DockerMonitorApiClient, DockerMonitorApiClientError
@@ -38,12 +38,13 @@ async def async_setup_entry(
 
     config = cast("DockerMonitorConfigData", entry.data)
     options = cast("DockerMonitorOptionsData", entry.options)
-    client = DockerMonitorApiClient(docker_host_url=config["docker_host"])
     try:
-        await client.async_connect()
+        client = DockerMonitorApiClient(config["docker_host"])
     except DockerMonitorApiClientError as exception:
-        message = f"Failed to connect to Docker at {config['docker_host']}"
-        raise ConfigEntryNotReady(message) from exception
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_host",
+        ) from exception
     entry.async_on_unload(client.async_close)
     coordinator = DockerMonitorContainersCoordinator(
         hass=hass,

@@ -16,7 +16,9 @@ def _state(hass, entity_id: str) -> str:
 
 
 @pytest.fixture
-def coordinator(hass, config_entry, network) -> DockerMonitorContainersCoordinator:
+async def coordinator(
+    hass, config_entry, network
+) -> DockerMonitorContainersCoordinator:
     """Coordinator built outside of a setup, where nothing fills in the entry."""
     return DockerMonitorContainersCoordinator(
         hass=hass,

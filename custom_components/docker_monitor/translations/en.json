@@ -19,6 +19,7 @@
         "error": {
             "connection": "Unable to connect to Docker. Check the socket path or URL.",
             "invalid_host": "Enter a socket path or a `unix://`, `tcp://`, `http://` or `https://` URL.",
+            "refused": "Docker answered but refused the request. If there is a proxy in front of it, allow it to list the containers.",
             "unknown": "Unexpected error."
         },
         "abort": {
@@ -62,6 +63,14 @@
             "health": {
                 "name": "Health"
             }
+        }
+    },
+    "exceptions": {
+        "invalid_host": {
+            "message": "The address of this Docker host is not valid. Reconfigure the entry with a socket path or a URL."
+        },
+        "update_failed": {
+            "message": "Unable to update the containers. {error}"
         }
     }
 }

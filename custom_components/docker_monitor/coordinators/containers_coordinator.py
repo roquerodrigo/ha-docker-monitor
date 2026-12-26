@@ -65,7 +65,7 @@ class DockerMonitorContainersCoordinator(
             states = await self._client.async_list_container_states()
         except DockerMonitorApiClientError as exception:
             self._stale_device_remover.restart_grace_period()
-            raise UpdateFailed(exception) from exception
+            raise _update_failed(exception) from exception
         self._stale_device_remover.async_remove_missing(states)
 
         outcomes = await asyncio.gather(
@@ -87,7 +87,7 @@ class DockerMonitorContainersCoordinator(
         }
         if failures and not containers:
             first_failure = next(iter(failures.values()))
-            raise UpdateFailed(first_failure) from first_failure
+            raise _update_failed(first_failure) from first_failure
 
         self._log_availability_changes(containers, failures)
         async_update_device_images(self.hass, self.config_entry, containers)
@@ -117,3 +117,11 @@ class DockerMonitorContainersCoordinator(
             if name in self._unavailable_containers:
                 LOGGER.info("Container %s is available again", name)
         self._unavailable_containers = frozenset(failures)
+
+
+def _update_failed(exception: DockerMonitorApiClientError) -> UpdateFailed:
+    return UpdateFailed(
+        translation_domain=DOMAIN,
+        translation_key="update_failed",
+        translation_placeholders={"error": str(exception)},
+    )

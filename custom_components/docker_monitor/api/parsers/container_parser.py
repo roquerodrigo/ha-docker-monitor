@@ -1,5 +1,6 @@
 """Parser of a running container."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
@@ -13,16 +14,23 @@ from .memory_parser import parse_memory
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from ...models import JsonObject
+    from ...models import JsonValue
 
 _SHORT_ID_LENGTH = 12
 _NEVER_STARTED_YEAR = 1
 
 
 def parse_container(
-    name: str, inspection: JsonObject, stats: JsonObject
+    name: str, inspection: JsonValue, stats: JsonValue
 ) -> DockerMonitorContainer:
-    """Return the container in an inspection and in a sample of its resource use."""
+    """
+    Return the container in an inspection and in a sample of its resource use.
+
+    Raises ``TypeError`` when either is not an object.
+    """
+    if not isinstance(inspection, Mapping) or not isinstance(stats, Mapping):
+        msg = "not an object"
+        raise TypeError(msg)
     state = read_object(inspection, "State")
     container_id = read_text(inspection, "Id")
     image = read_text(read_object(inspection, "Config"), "Image")

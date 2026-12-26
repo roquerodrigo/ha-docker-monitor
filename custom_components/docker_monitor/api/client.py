@@ -1,6 +1,8 @@
 """Client of the Docker Engine API, over a socket or the network."""
 
 import asyncio
+import os
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import aiodocker
@@ -10,63 +12,38 @@ from ..const import REQUEST_TIMEOUT
 from .exceptions import (
     DockerMonitorApiClientCommunicationError,
     DockerMonitorApiClientError,
+    DockerMonitorApiClientResponseError,
 )
 from .parsers import parse_container, parse_container_states
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from ..models import DockerMonitorContainer
+
+_NO_CONNECTION_STATUS = 900
 
 
 class DockerMonitorApiClient:
-    """Async client that talks to the Docker Engine over a socket or TCP."""
+    """Read the containers of one Docker host."""
 
     def __init__(self, docker_host_url: str) -> None:
-        """Initialize."""
-        self._docker_host_url = docker_host_url
-        self._docker: aiodocker.Docker | None = None
-
-    async def async_connect(self) -> None:
-        """
-        Open a connection to the Docker daemon and verify it responds.
-
-        ``aiodocker.Docker(...)`` is lazy — constructing it never touches
-        the daemon — so a bad address only surfaces on the first request.
-        Issue a lightweight ``version()`` here so an unreachable daemon
-        fails fast at connect time (which is what the config flow relies on
-        to validate the address).
-        """
+        """Open the client, which only connects on the first request."""
+        self._timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT.total_seconds())
         try:
-            docker = aiodocker.Docker(
-                url=self._docker_host_url,
-                timeout=aiohttp.ClientTimeout(
-                    total=REQUEST_TIMEOUT.total_seconds(),
-                ),
-            )
-        except ValueError as exception:
-            msg = f"Failed to connect to Docker at {self._docker_host_url}: {exception}"
-            raise DockerMonitorApiClientCommunicationError(msg) from exception
-        try:
-            await docker.version()
-        except (aiodocker.DockerError, OSError, ValueError) as exception:
-            await docker.close()
-            msg = f"Failed to connect to Docker at {self._docker_host_url}: {exception}"
-            raise DockerMonitorApiClientCommunicationError(msg) from exception
-        self._docker = docker
+            self._docker = aiodocker.Docker(url=docker_host_url, timeout=self._timeout)
+        except ValueError:
+            msg = "Failed to open the client: the address is not supported"
+            raise DockerMonitorApiClientError(msg) from None
 
     async def async_close(self) -> None:
-        """Close the connection."""
-        if self._docker is not None:
-            await self._docker.close()
-            self._docker = None
+        """Close every connection."""
+        await self._docker.close()
 
     async def async_list_container_states(self) -> dict[str, str]:
         """Return the state of every named container, stopped ones included."""
-        try:
-            containers = await self._client.containers.list(all=True)
-        except (aiodocker.DockerError, OSError) as exception:
-            msg = f"Failed to list containers: {exception}"
-            raise DockerMonitorApiClientCommunicationError(msg) from exception
-        return parse_container_states(containers)
+        with _client_errors("Failed to list the containers"):
+            return parse_container_states(await self._docker.containers.list(all=True))
 
     async def async_get_container(
         self, name: str, *, include_stats: bool = True
@@ -78,24 +55,50 @@ class DockerMonitorApiClient:
         its CPU figure needs, so skipping it leaves CPU and memory as ``None`` in
         exchange for an almost instant answer.
         """
-        try:
-            container = await self._client.containers.get(name)
-            if include_stats:
-                samples, inspection = await asyncio.gather(
-                    container.stats(stream=False),
-                    container.show(),
-                )
-            else:
-                samples, inspection = [], await container.show()
-        except (aiodocker.DockerError, OSError) as exception:
-            msg = f"Failed to get data for container {name}: {exception}"
-            raise DockerMonitorApiClientCommunicationError(msg) from exception
-        return parse_container(name, inspection, samples[0] if samples else {})
+        with _client_errors(f"Failed to fetch container {name}"):
+            container = self._docker.containers.container(name)
+            if not include_stats:
+                return parse_container(name, await container.show(), {})
+            inspection, samples = await asyncio.gather(
+                container.show(),
+                # The library drops the timeout of the client for this request.
+                container.stats(stream=False, timeout=self._timeout),
+            )
+            return parse_container(name, inspection, samples[0] if samples else {})
 
-    @property
-    def _client(self) -> aiodocker.Docker:
-        """Return the active Docker client or raise."""
-        if self._docker is None:
-            msg = "Docker client is not connected"
-            raise DockerMonitorApiClientError(msg)
-        return self._docker
+
+@contextmanager
+def _client_errors(failure: str) -> Iterator[None]:
+    """
+    Turn whatever goes wrong with a request, or with its answer, into our errors.
+
+    They are raised ``from None`` and never quote the library, whose messages
+    carry the address of the host.
+    """
+    try:
+        yield
+    except TimeoutError:
+        msg = f"{failure}: no answer in {REQUEST_TIMEOUT.total_seconds():g} s"
+        raise DockerMonitorApiClientCommunicationError(msg) from None
+    except aiodocker.DockerError as exception:
+        if exception.status != _NO_CONNECTION_STATUS:
+            msg = f"{failure}: HTTP {exception.status}"
+            raise DockerMonitorApiClientResponseError(msg) from None
+        msg = f"{failure}: {_connection_problem(exception.__context__)}"
+        raise DockerMonitorApiClientCommunicationError(msg) from None
+    except (aiohttp.ClientError, OSError) as exception:
+        msg = f"{failure}: {type(exception).__name__}"
+        raise DockerMonitorApiClientCommunicationError(msg) from None
+    except KeyError, TypeError, ValueError:
+        msg = f"{failure}: unexpected answer"
+        raise DockerMonitorApiClientError(msg) from None
+
+
+def _connection_problem(exception: BaseException | None) -> str:
+    """Name the problem the system reported, such as a socket without permission."""
+    if isinstance(exception, aiohttp.ClientConnectorError):
+        error_number = exception.os_error.errno
+        # A negative number comes from the name resolution, not from the system.
+        if error_number is not None and error_number > 0:
+            return os.strerror(error_number)
+    return "Docker is unreachable"
