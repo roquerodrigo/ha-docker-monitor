@@ -10,6 +10,7 @@ from custom_components.docker_monitor.connection import DockerMonitorDockerHost
         ("  /var/run/docker.sock ", "unix:///var/run/docker.sock"),
         ("unix:///run/docker.sock", "unix:///run/docker.sock"),
         ("tcp://192.168.1.10:2375", "tcp://192.168.1.10:2375"),
+        ("TCP://192.168.1.10:2375", "tcp://192.168.1.10:2375"),
     ],
 )
 def test_url_is_normalized(address, url):
