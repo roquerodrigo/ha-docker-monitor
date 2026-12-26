@@ -7,7 +7,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from ..api import DockerMonitorApiClientError
 from ..const import DOMAIN, LOGGER, RUNNING_STATE
-from ..devices import DockerMonitorStaleDeviceRemover
+from ..devices import DockerMonitorStaleDeviceRemover, async_update_device_images
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -90,6 +90,7 @@ class DockerMonitorContainersCoordinator(
             raise UpdateFailed(first_failure) from first_failure
 
         self._log_availability_changes(containers, failures)
+        async_update_device_images(self.hass, self.config_entry, containers)
         return containers
 
     async def _async_fetch_container(
