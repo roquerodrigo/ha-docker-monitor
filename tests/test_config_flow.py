@@ -1,5 +1,5 @@
 import pytest
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.docker_monitor.const import DOMAIN
@@ -90,3 +90,13 @@ async def test_reconfiguring_to_another_address(hass, network, config_entry):
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert config_entry.data == {"docker_host": OTHER_URL}
+
+
+async def test_reconfiguring_a_loaded_entry_sets_it_up_once(
+    hass, loaded_entry, other_daemon
+):
+    await _reconfigure(hass, loaded_entry, OTHER_URL)
+    assert loaded_entry.state is ConfigEntryState.LOADED
+    probe, setup = other_daemon.clients
+    assert other_daemon.open_clients == [setup]
+    assert probe is not setup
