@@ -9,7 +9,13 @@ from custom_components.docker_monitor.api import client
 from custom_components.docker_monitor.const import DOMAIN
 from tests.conftest import OTHER_URL, SOCKET_URL
 
-INVALID_HOSTS = ["ssh://user@192.168.1.10", "docker.local"]
+INVALID_HOSTS = [
+    "ssh://user@192.168.1.10",
+    "docker.local",
+    "tcp://docker.example:abc",
+    "tcp://docker.example:99999",
+    "tcp://[::1",
+]
 
 
 async def _add(hass, docker_host: str) -> dict:
