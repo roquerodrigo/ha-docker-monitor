@@ -56,6 +56,7 @@ def config_entry(hass) -> MockConfigEntry:
         data={"docker_host": SOCKET_URL},
         unique_id="unix_var_run_docker_sock",
         version=2,
+        minor_version=2,
     )
     entry.add_to_hass(hass)
     return entry
@@ -69,6 +70,7 @@ def other_entry(hass) -> MockConfigEntry:
         data={"docker_host": OTHER_URL},
         unique_id="tcp_192_0_2_10_2375",
         version=2,
+        minor_version=2,
     )
     entry.add_to_hass(hass)
     return entry

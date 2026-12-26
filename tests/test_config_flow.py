@@ -57,6 +57,16 @@ async def test_the_same_host_in_another_spelling_is_refused(
     assert result["reason"] == "already_configured"
 
 
+@pytest.mark.parametrize("unique_id", ["unix_run_docker_sock", None])
+async def test_the_host_of_an_entry_with_another_id_is_refused(
+    hass, network, config_entry, unique_id
+):
+    """An entry that was disabled during the migration keeps an outdated id."""
+    hass.config_entries.async_update_entry(config_entry, unique_id=unique_id)
+    result = await _add(hass, SOCKET_URL)
+    assert result["reason"] == "already_configured"
+
+
 async def test_a_host_that_fails_can_be_tried_again(hass, network, daemon):
     daemon.fail("/version")
     result = await _add(hass, SOCKET_URL)
@@ -90,6 +100,42 @@ async def test_reconfiguring_to_another_address(hass, network, config_entry):
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert config_entry.data == {"docker_host": OTHER_URL}
+    assert config_entry.unique_id == "tcp_192_0_2_10_2375"
+
+
+async def test_the_address_left_behind_can_be_added_again_and_the_new_one_cannot(
+    hass, network, config_entry
+):
+    await _reconfigure(hass, config_entry, OTHER_URL)
+    assert (await _add(hass, OTHER_URL))["reason"] == "already_configured"
+    assert (await _add(hass, SOCKET_URL))["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_reconfiguring_to_the_address_of_another_entry_is_refused(
+    hass, network, config_entry, other_entry
+):
+    result = await _reconfigure(hass, config_entry, OTHER_URL)
+    assert result["reason"] == "already_configured"
+    assert config_entry.data == {"docker_host": SOCKET_URL}
+
+
+async def test_reconfiguring_to_the_same_address_is_accepted(
+    hass, network, config_entry
+):
+    result = await _reconfigure(hass, config_entry, "/var/run/docker.sock")
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data == {"docker_host": SOCKET_URL}
+
+
+@pytest.mark.parametrize(
+    ("title", "new_title"), [(SOCKET_URL, OTHER_URL), ("Home server", "Home server")]
+)
+async def test_an_entry_named_after_its_address_follows_it(
+    hass, network, config_entry, title, new_title
+):
+    hass.config_entries.async_update_entry(config_entry, title=title)
+    await _reconfigure(hass, config_entry, OTHER_URL)
+    assert config_entry.title == new_title
 
 
 async def test_reconfiguring_a_loaded_entry_sets_it_up_once(

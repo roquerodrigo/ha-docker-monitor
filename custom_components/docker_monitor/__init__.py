@@ -9,10 +9,10 @@ from homeassistant.loader import async_get_loaded_integration
 
 from .api import DockerMonitorApiClient, DockerMonitorApiClientError
 from .card import DockerMonitorCardRegistration
-from .const import CONFIG_ENTRY_VERSION, DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
+from .const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
 from .coordinators import DockerMonitorContainersCoordinator
 from .devices import container_name_of
-from .migrations import migrate_socket_path
+from .migrations import migrate_host_unique_id, migrate_socket_path
 from .models import DockerMonitorData
 
 if TYPE_CHECKING:
@@ -70,8 +70,10 @@ async def async_migrate_entry(
     entry: DockerMonitorConfigEntry,
 ) -> bool:
     """Bring an entry of an earlier version to the current one."""
-    if entry.version < CONFIG_ENTRY_VERSION:
+    if entry.version == 1:
         migrate_socket_path(hass, entry)
+    if entry.minor_version == 1:
+        migrate_host_unique_id(hass, entry)
     return True
 
 
