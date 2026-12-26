@@ -2,8 +2,10 @@
 
 from typing import TYPE_CHECKING
 
+from homeassistant.const import Platform
 from homeassistant.core import callback
 
+from ..entities import DockerMonitorContainerEntityAdder
 from .cpu_sensor import DockerMonitorCpuSensor
 from .image_sensor import DockerMonitorImageSensor
 from .image_tag_sensor import DockerMonitorImageTagSensor
@@ -34,17 +36,13 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors of the running containers and of the ones to come."""
     coordinator = entry.runtime_data.coordinator
-    known_containers: set[str] = set()
+    adder = DockerMonitorContainerEntityAdder(
+        coordinator, Platform.SENSOR, SENSOR_CLASSES, async_add_entities
+    )
 
     @callback
-    def _async_add_new_entities() -> None:
-        new_names = coordinator.data.keys() - known_containers
-        known_containers.update(new_names)
-        async_add_entities(
-            sensor_class(coordinator, name)
-            for name in sorted(new_names)
-            for sensor_class in SENSOR_CLASSES
-        )
+    def _async_add_sensors() -> None:
+        adder.async_add(coordinator.data.keys())
 
-    _async_add_new_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_new_entities))
+    _async_add_sensors()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_sensors))
