@@ -2,6 +2,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -39,7 +40,7 @@ def _device_exists(hass, device: dr.DeviceEntry) -> bool:
 async def test_keeps_device_of_existing_container(hass):
     entry = _entry(hass)
     device = _device(hass, entry, "prometheus")
-    remover = DockerMonitorStaleDeviceRemover(hass, entry)
+    remover = DockerMonitorStaleDeviceRemover(hass, entry, STALE_DEVICE_GRACE_PERIOD)
 
     remover.async_remove_missing({"prometheus": "exited"})
 
@@ -52,7 +53,7 @@ async def test_keeps_missing_container_within_grace_period(
 ):
     entry = _entry(hass)
     device = _device(hass, entry, "grafana")
-    remover = DockerMonitorStaleDeviceRemover(hass, entry)
+    remover = DockerMonitorStaleDeviceRemover(hass, entry, STALE_DEVICE_GRACE_PERIOD)
 
     remover.async_remove_missing({})
     freezer.tick(STALE_DEVICE_GRACE_PERIOD - timedelta(seconds=1))
@@ -67,7 +68,7 @@ async def test_removes_container_missing_past_grace_period(
 ):
     entry = _entry(hass)
     device = _device(hass, entry, "grafana")
-    remover = DockerMonitorStaleDeviceRemover(hass, entry)
+    remover = DockerMonitorStaleDeviceRemover(hass, entry, STALE_DEVICE_GRACE_PERIOD)
 
     remover.async_remove_missing({})
     freezer.tick(STALE_DEVICE_GRACE_PERIOD)
@@ -83,7 +84,7 @@ async def test_removes_device_through_registry_removal(
     entry = _entry(hass)
     device = _device(hass, entry, "grafana")
     device_registry = dr.async_get(hass)
-    remover = DockerMonitorStaleDeviceRemover(hass, entry)
+    remover = DockerMonitorStaleDeviceRemover(hass, entry, STALE_DEVICE_GRACE_PERIOD)
 
     remover.async_remove_missing({})
     freezer.tick(STALE_DEVICE_GRACE_PERIOD)
@@ -111,7 +112,7 @@ async def test_recreated_container_restarts_grace_period(
 ):
     entry = _entry(hass)
     device = _device(hass, entry, "grafana")
-    remover = DockerMonitorStaleDeviceRemover(hass, entry)
+    remover = DockerMonitorStaleDeviceRemover(hass, entry, STALE_DEVICE_GRACE_PERIOD)
 
     remover.async_remove_missing({})
     freezer.tick(STALE_DEVICE_GRACE_PERIOD - timedelta(seconds=1))
@@ -131,7 +132,7 @@ async def test_ignores_device_without_container_identifier(
         config_entry_id=entry.entry_id,
         identifiers={("other_domain", "grafana")},
     )
-    remover = DockerMonitorStaleDeviceRemover(hass, entry)
+    remover = DockerMonitorStaleDeviceRemover(hass, entry, STALE_DEVICE_GRACE_PERIOD)
 
     remover.async_remove_missing({})
     freezer.tick(STALE_DEVICE_GRACE_PERIOD)
@@ -140,12 +141,17 @@ async def test_ignores_device_without_container_identifier(
     assert _device_exists(hass, device)
 
 
-async def test_an_outage_restarts_the_grace_period(hass, poll, daemon, loaded_entry):
-    def device() -> dr.DeviceEntry | None:
+@pytest.fixture
+def device(hass, loaded_entry):
+    def _find() -> dr.DeviceEntry | None:
         return dr.async_get(hass).async_get_device_by_identifier(
             (DOMAIN, "prometheus"), loaded_entry.entry_id
         )
 
+    return _find
+
+
+async def test_the_time_of_an_outage_does_not_count(poll, daemon, device):
     del daemon.containers["prometheus"]
     await poll()
     daemon.fail("/containers/json")
@@ -154,7 +160,19 @@ async def test_an_outage_restarts_the_grace_period(hass, poll, daemon, loaded_en
     await poll()
     assert device() is not None
 
-    await poll(STALE_DEVICE_GRACE_PERIOD)
+
+async def test_a_host_that_fails_now_and_then_still_loses_its_stale_devices(
+    poll, daemon, device
+):
+    del daemon.containers["prometheus"]
+    await poll()
+    for answered in range(1, 21):
+        assert device() is not None
+        if answered % 5 == 0:
+            daemon.fail("/containers/json")
+            await poll()
+            daemon.failures.clear()
+        await poll()
     assert device() is None
 
 

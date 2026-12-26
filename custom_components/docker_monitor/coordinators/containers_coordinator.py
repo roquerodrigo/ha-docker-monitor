@@ -53,7 +53,9 @@ class DockerMonitorContainersCoordinator(
             always_update=False,
         )
         self._client = client
-        self._stale_device_remover = DockerMonitorStaleDeviceRemover(hass, config_entry)
+        self._stale_device_remover = DockerMonitorStaleDeviceRemover(
+            hass, config_entry, scan_interval
+        )
         self._includes_stats = False
         self._unavailable_containers: frozenset[str] = frozenset()
 
@@ -64,7 +66,6 @@ class DockerMonitorContainersCoordinator(
         try:
             states = await self._client.async_list_container_states()
         except DockerMonitorApiClientError as exception:
-            self._stale_device_remover.restart_grace_period()
             raise _update_failed(exception) from exception
         self._stale_device_remover.async_remove_missing(states)
 
