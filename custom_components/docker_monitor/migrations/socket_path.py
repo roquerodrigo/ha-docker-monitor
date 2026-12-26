@@ -18,6 +18,6 @@ def migrate_socket_path(hass: HomeAssistant, entry: DockerMonitorConfigEntry) ->
         entry,
         data={"docker_host": docker_host.url},
         title=docker_host.url if entry.title == socket_path else entry.title,
-        unique_id=docker_host.unique_id,
         version=2,
+        minor_version=1,
     )

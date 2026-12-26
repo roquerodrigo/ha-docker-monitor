@@ -8,8 +8,6 @@ LOGGER: Logger = getLogger(__package__)
 DOMAIN = "docker_monitor"
 ATTRIBUTION = "Data provided by Docker Engine API"
 
-CONFIG_ENTRY_VERSION = 2
-
 CONF_DOCKER_HOST = "docker_host"
 DEFAULT_DOCKER_HOST = "unix:///var/run/docker.sock"
 SUPPORTED_DOCKER_HOST_SCHEMES = frozenset({"unix", "tcp", "http", "https"})

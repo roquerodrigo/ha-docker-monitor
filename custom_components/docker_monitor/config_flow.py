@@ -11,7 +11,7 @@ from .api import (
     DockerMonitorApiClientError,
 )
 from .connection import DockerMonitorDockerHost
-from .const import CONFIG_ENTRY_VERSION, DOMAIN, LOGGER
+from .const import CONF_DOCKER_HOST, DEFAULT_DOCKER_HOST, DOMAIN, LOGGER
 from .flows import DockerMonitorOptionsFlow, build_docker_host_schema
 
 if TYPE_CHECKING:
@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 class DockerMonitorFlowHandler(ConfigFlow, domain=DOMAIN):
     """Config flow for Docker Monitor."""
 
-    VERSION = CONFIG_ENTRY_VERSION
+    VERSION = 2
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback
@@ -37,23 +38,24 @@ class DockerMonitorFlowHandler(ConfigFlow, domain=DOMAIN):
         self,
         user_input: DockerMonitorConfigData | None = None,
     ) -> ConfigFlowResult:
-        """Handle the initial step."""
+        """Add a Docker host."""
         errors: dict[str, str] = {}
-
         if user_input is not None:
             docker_host = DockerMonitorDockerHost(user_input["docker_host"])
-            errors = await self._validate(docker_host)
+            self._async_abort_entries_match({CONF_DOCKER_HOST: docker_host.url})
+            errors = await self._async_validate(docker_host)
             if not errors:
                 await self.async_set_unique_id(docker_host.unique_id)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=docker_host.url,
-                    data={"docker_host": docker_host.url},
+                    data={CONF_DOCKER_HOST: docker_host.url},
                 )
-
         return self.async_show_form(
             step_id="user",
-            data_schema=build_docker_host_schema(),
+            data_schema=build_docker_host_schema(
+                user_input["docker_host"] if user_input else DEFAULT_DOCKER_HOST
+            ),
             errors=errors,
         )
 
@@ -61,28 +63,44 @@ class DockerMonitorFlowHandler(ConfigFlow, domain=DOMAIN):
         self,
         user_input: DockerMonitorConfigData | None = None,
     ) -> ConfigFlowResult:
-        """Allow editing the Docker host of an existing entry."""
+        """
+        Change the address of a Docker host.
+
+        The address is the only identity there is: Docker has an id of its own,
+        but a read-only proxy refuses the request that returns it. So the unique
+        id moves with the address, unless another entry has the new one.
+        """
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
-        existing = cast("DockerMonitorConfigData", entry.data)
-
+        config = cast("DockerMonitorConfigData", entry.data)
         if user_input is not None:
             docker_host = DockerMonitorDockerHost(user_input["docker_host"])
-            errors = await self._validate(docker_host)
+            self._async_abort_entries_match({CONF_DOCKER_HOST: docker_host.url})
+            errors = await self._async_validate(docker_host)
             if not errors:
+                await self.async_set_unique_id(docker_host.unique_id)
+                if docker_host.unique_id != entry.unique_id:
+                    self._abort_if_unique_id_configured()
                 return self.async_update_reload_and_abort(
                     entry,
-                    data_updates={"docker_host": docker_host.url},
+                    unique_id=docker_host.unique_id,
+                    title=docker_host.url
+                    if entry.title == config["docker_host"]
+                    else entry.title,
+                    data_updates={CONF_DOCKER_HOST: docker_host.url},
                 )
-
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=build_docker_host_schema(existing["docker_host"]),
+            data_schema=build_docker_host_schema(
+                (user_input or config)["docker_host"],
+            ),
             errors=errors,
         )
 
-    async def _validate(self, docker_host: DockerMonitorDockerHost) -> dict[str, str]:
-        """Test the connection to the Docker daemon."""
+    async def _async_validate(
+        self, docker_host: DockerMonitorDockerHost
+    ) -> dict[str, str]:
+        """Test the address and return the form errors, empty on success."""
         if not docker_host.is_supported:
             return {"base": "invalid_host"}
         client = DockerMonitorApiClient(docker_host_url=docker_host.url)
