@@ -4,10 +4,16 @@
   "after_dependencies": [
     "frontend"
   ],
+  "categories": [
+    "computers_network.monitoring"
+  ],
   "codeowners": [
     "@roquerodrigo"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "dependencies": [
     "http",
     "lovelace"
