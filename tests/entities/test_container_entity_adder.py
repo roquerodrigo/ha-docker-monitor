@@ -41,7 +41,8 @@ async def test_a_container_recreated_after_its_device_was_removed(
 ):
     container = daemon.containers.pop("prometheus")
     await poll()
-    await poll(STALE_DEVICE_GRACE_PERIOD)
+    for _ in range(STALE_DEVICE_GRACE_PERIOD // timedelta(seconds=15)):
+        await poll()
     assert _device(hass, loaded_entry) is None
     assert entity_ids() == set()
 

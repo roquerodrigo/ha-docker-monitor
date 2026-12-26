@@ -70,7 +70,7 @@ The integration follows the HA `DataUpdateCoordinator` pattern; the packages are
 ### Devices and entities
 
 - Containers are identified by name, which survives a recreation. `device_name_suffix` changes only the device **name**; identifiers and unique ids ignore it.
-- `DockerMonitorStaleDeviceRemover` removes the device of a container Docker no longer has, after `STALE_DEVICE_GRACE_PERIOD`: `docker compose up` deletes a container before recreating it. The wait is kept in memory and starts over when the host does not answer, since an outage proves nothing. A stopped container still exists and keeps its device.
+- `DockerMonitorStaleDeviceRemover` removes the device of a container Docker no longer has, after `STALE_DEVICE_GRACE_PERIOD`: `docker compose up` deletes a container before recreating it. The wait is kept in memory and counts at most one polling interval between two answers, since an outage proves nothing: a host that fails now and then still loses its stale devices, only later. A stopped container still exists and keeps its device.
 - Removing a device removes its entities, whoever does it. `DockerMonitorContainerEntityAdder` asks the entity registry whenever a container returns, and adds what is missing. Taking "I have seen this name" for "its entities exist" leaves the container without entities until a reload.
 - Home Assistant reads `device_info` only when an entity is added, so `async_update_device_images` pushes the image of a recreated container to its device.
 - There is no update listener. `DockerMonitorOptionsFlow` extends `OptionsFlowWithReload`, and reconfigure reloads through `async_update_reload_and_abort`; a listener next to them reloads the entry twice.

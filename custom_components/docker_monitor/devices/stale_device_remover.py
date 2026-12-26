@@ -1,5 +1,6 @@
 """Removal of devices whose container no longer exists in Docker."""
 
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers import device_registry as dr
@@ -24,25 +25,30 @@ class DockerMonitorStaleDeviceRemover:
     A stopped container still exists, so its device is kept. A missing one is
     only removed after ``STALE_DEVICE_GRACE_PERIOD``: ``docker compose up``
     recreates a container by deleting it first, and a poll landing in that
-    window must not drop the device and its entity customisations. An outage of
-    the host proves nothing about its containers, so it restarts the wait.
+    window must not drop the device and its entity customisations.
+
+    At most one polling interval counts between two answers: the time a host was
+    offline proves nothing about its containers.
     """
 
-    def __init__(self, hass: HomeAssistant, entry: DockerMonitorConfigEntry) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: DockerMonitorConfigEntry,
+        poll_interval: timedelta,
+    ) -> None:
         """Initialize with the entry whose devices are watched."""
         self._hass = hass
         self._entry = entry
-        self._missing_since: dict[str, datetime] = {}
-
-    def restart_grace_period(self) -> None:
-        """Forget for how long each container has been missing."""
-        self._missing_since = {}
+        self._poll_interval = poll_interval
+        self._missing_for: dict[str, timedelta] = {}
+        self._last_answer_at: datetime | None = None
 
     def async_remove_missing(self, existing_container_names: Collection[str]) -> None:
-        """Remove the devices whose container has been missing for too long."""
+        """Take in an answer, and remove the devices missing for too long."""
         device_registry = dr.async_get(self._hass)
-        now = dt_util.utcnow()
-        tracked_device_ids: set[str] = set()
+        elapsed = self._measure_elapsed()
+        missing_for: dict[str, timedelta] = {}
 
         for device in dr.async_entries_for_config_entry(
             device_registry,
@@ -51,16 +57,22 @@ class DockerMonitorStaleDeviceRemover:
             container_name = container_name_of(device)
             if container_name is None or container_name in existing_container_names:
                 continue
-            tracked_device_ids.add(device.id)
-            missing_since = self._missing_since.setdefault(device.id, now)
-            if now - missing_since < STALE_DEVICE_GRACE_PERIOD:
+            missing_for[device.id] = (
+                self._missing_for[device.id] + elapsed
+                if device.id in self._missing_for
+                else timedelta(0)
+            )
+            if missing_for[device.id] < STALE_DEVICE_GRACE_PERIOD:
                 continue
             LOGGER.info("Removing device of deleted container %s", container_name)
             device_registry.async_remove_device(device.id)
-            tracked_device_ids.discard(device.id)
+            del missing_for[device.id]
 
-        self._missing_since = {
-            device_id: missing_since
-            for device_id, missing_since in self._missing_since.items()
-            if device_id in tracked_device_ids
-        }
+        self._missing_for = missing_for
+
+    def _measure_elapsed(self) -> timedelta:
+        """Return how much of the time since the previous answer counts."""
+        now = dt_util.utcnow()
+        previous_answer_at = self._last_answer_at or now
+        self._last_answer_at = now
+        return min(now - previous_answer_at, self._poll_interval)
