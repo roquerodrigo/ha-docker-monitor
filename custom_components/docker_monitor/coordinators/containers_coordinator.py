@@ -64,7 +64,9 @@ class DockerMonitorContainersCoordinator(
         try:
             states = await self._client.async_list_container_states()
         except DockerMonitorApiClientError as exception:
+            self._stale_device_remover.restart_grace_period()
             raise UpdateFailed(exception) from exception
+        self._stale_device_remover.async_remove_missing(states)
 
         outcomes = await asyncio.gather(
             *(
@@ -88,7 +90,6 @@ class DockerMonitorContainersCoordinator(
             raise UpdateFailed(first_failure) from first_failure
 
         self._log_availability_changes(containers, failures)
-        self._stale_device_remover.async_remove_missing(states)
         return containers
 
     async def _async_fetch_container(
