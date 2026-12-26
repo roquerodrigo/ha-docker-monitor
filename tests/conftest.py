@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from custom_components.docker_monitor.const import DOMAIN
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -93,8 +95,6 @@ def mock_api_client(sample_payload) -> Generator:
 @pytest.fixture
 async def setup_integration(hass, mock_api_client, enable_custom_integrations):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-    from custom_components.docker_monitor.const import DOMAIN
 
     entry = MockConfigEntry(
         domain=DOMAIN,
