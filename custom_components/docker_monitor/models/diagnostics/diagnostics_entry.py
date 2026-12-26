@@ -9,8 +9,8 @@ if TYPE_CHECKING:
 class DockerMonitorDiagnosticsEntry(TypedDict):
     """Entry section of the diagnostics dump."""
 
-    title: str
     version: int
+    minor_version: int
     domain: str
     data: JsonObject
     options: JsonObject
