@@ -1,5 +1,6 @@
 """Base entity of a container."""
 
+from abc import abstractmethod
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -28,6 +29,11 @@ class DockerMonitorContainerEntity(
         """Initialize with the name of the container, which outlives a recreation."""
         super().__init__(coordinator)
         self._container_name = container_name
+
+    @property
+    @abstractmethod
+    def unique_id(self) -> str:
+        """Return a unique id derived from the config entry and the container name."""
 
     @property
     def device_info(self) -> DeviceInfo:

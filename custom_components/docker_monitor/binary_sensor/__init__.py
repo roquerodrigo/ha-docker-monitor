@@ -2,8 +2,10 @@
 
 from typing import TYPE_CHECKING
 
+from homeassistant.const import Platform
 from homeassistant.core import callback
 
+from ..entities import DockerMonitorContainerEntityAdder
 from .health_binary_sensor import DockerMonitorHealthBinarySensor
 
 if TYPE_CHECKING:
@@ -22,21 +24,22 @@ async def async_setup_entry(
 ) -> None:
     """Set up a health sensor for each container that has a health check."""
     coordinator = entry.runtime_data.coordinator
-    known_containers: set[str] = set()
+    adder = DockerMonitorContainerEntityAdder(
+        coordinator,
+        Platform.BINARY_SENSOR,
+        (DockerMonitorHealthBinarySensor,),
+        async_add_entities,
+    )
 
     @callback
-    def _async_add_new_entities() -> None:
-        checked_names = {
-            name
-            for name, container in coordinator.data.items()
-            if container.health_status is not None
-        }
-        new_names = checked_names - known_containers
-        known_containers.update(new_names)
-        async_add_entities(
-            DockerMonitorHealthBinarySensor(coordinator, name)
-            for name in sorted(new_names)
+    def _async_add_health_sensors() -> None:
+        adder.async_add(
+            {
+                name
+                for name, container in coordinator.data.items()
+                if container.health_status is not None
+            }
         )
 
-    _async_add_new_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_new_entities))
+    _async_add_health_sensors()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_health_sensors))
