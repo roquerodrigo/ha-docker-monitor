@@ -6,6 +6,9 @@
                 "description": "Enter the Docker socket path or the URL of a remote Docker Engine, e.g. `/var/run/docker.sock` or `tcp://192.168.1.10:2375`.",
                 "data": {
                     "docker_host": "Docker host"
+                },
+                "data_description": {
+                    "docker_host": "A socket path such as `/var/run/docker.sock`, or a URL starting with `unix://`, `tcp://`, `http://` or `https://`."
                 }
             },
             "reconfigure": {
@@ -13,6 +16,9 @@
                 "description": "Update the Docker socket path or remote Docker Engine URL.",
                 "data": {
                     "docker_host": "Docker host"
+                },
+                "data_description": {
+                    "docker_host": "A socket path such as `/var/run/docker.sock`, or a URL starting with `unix://`, `tcp://`, `http://` or `https://`."
                 }
             }
         },
@@ -36,6 +42,7 @@
                     "device_name_suffix": "Device name suffix"
                 },
                 "data_description": {
+                    "scan_interval": "How often the containers are read, 10 seconds or more.",
                     "device_name_suffix": "Appended to every container name as “container @ suffix”, to tell hosts apart. Leave empty for no suffix. Entity IDs created before a change keep their current ID."
                 }
             }
