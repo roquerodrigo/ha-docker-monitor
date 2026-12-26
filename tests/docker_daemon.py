@@ -87,7 +87,7 @@ class DockerDaemon:
         app.router.add_get(f"/v{API_VERSION}/version", self._version)
         app.router.add_get(f"/v{API_VERSION}/containers/json", self._list)
         app.router.add_get(f"/v{API_VERSION}/containers/{{name}}/json", self._inspect)
-        app.router.add_get(f"/v{API_VERSION}/containers/{{name}}/stats", self._stats)
+        app.router.add_get(f"/v{API_VERSION}/containers/{{name}}/stats", self.stats)
         self._runner = web.AppRunner(app, shutdown_timeout=1)
         await self._runner.setup()
         await web.TCPSite(self._runner, "127.0.0.1", self._port).start()
@@ -137,7 +137,7 @@ class DockerDaemon:
     async def _inspect(self, request: web.Request) -> web.Response:
         return web.json_response(self._find(request))
 
-    async def _stats(self, request: web.Request) -> web.Response:
+    async def stats(self, request: web.Request) -> web.Response:
         self._find(request)
         return web.json_response(
             {

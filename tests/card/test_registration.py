@@ -1,6 +1,7 @@
 import json
 from http import HTTPStatus
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, UrlManager
@@ -84,6 +85,14 @@ async def test_a_stored_resource_is_updated_in_place(hass, resources, loaded_ent
 
     await hass.config_entries.async_reload(loaded_entry.entry_id)
     assert resources.async_items() == [current]
+
+
+async def test_an_unchanged_card_does_not_rewrite_its_resource(
+    hass, resources, loaded_entry
+):
+    with patch.object(resources, "async_update_item") as update_item:
+        assert await hass.config_entries.async_reload(loaded_entry.entry_id)
+    update_item.assert_not_called()
 
 
 async def test_other_resources_are_left_alone(hass, resources, loaded_entry):

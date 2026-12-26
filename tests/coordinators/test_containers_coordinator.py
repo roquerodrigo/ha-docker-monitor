@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -109,3 +110,21 @@ async def test_a_host_without_running_containers_is_not_a_failure(
     await poll()
     assert loaded_entry.runtime_data.coordinator.last_update_success
     assert loaded_entry.runtime_data.coordinator.data == {}
+
+
+async def test_the_containers_are_fetched_at_the_same_time(daemon, loaded_entry):
+    everyone_is_here = asyncio.Barrier(2)
+    stats = daemon.stats
+
+    async def answer_together(request):
+        await everyone_is_here.wait()
+        return await stats(request)
+
+    daemon.failures["/stats"] = lambda: answer_together
+    coordinator = loaded_entry.runtime_data.coordinator
+    async with asyncio.timeout(5):
+        await coordinator.async_refresh()
+    assert [container.cpu_percent for container in coordinator.data.values()] == [
+        40.0,
+        40.0,
+    ]
