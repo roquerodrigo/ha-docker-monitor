@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.docker_monitor.const import DOMAIN
@@ -74,3 +74,10 @@ async def test_new_options_set_the_entry_up_once(hass, loaded_entry, daemon):
     assert isinstance(loaded_entry.options["scan_interval"], int)
     coordinator = loaded_entry.runtime_data.coordinator
     assert coordinator.update_interval == timedelta(seconds=60)
+
+
+async def test_ten_seconds_is_the_shortest_interval(hass, loaded_entry):
+    with pytest.raises(InvalidData):
+        await _save(hass, loaded_entry, {"scan_interval": 9})
+    await _save(hass, loaded_entry, {"scan_interval": 10})
+    assert loaded_entry.options == {"scan_interval": 10}

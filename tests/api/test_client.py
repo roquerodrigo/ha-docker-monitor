@@ -146,6 +146,21 @@ async def test_an_outage_is_explained_without_the_address(client, daemon):
     assert "127.0.0.1" not in text
 
 
+@pytest.mark.parametrize("error_class", [aiohttp.ClientError, OSError])
+async def test_the_message_of_the_library_is_never_quoted(
+    client, monkeypatch, error_class
+):
+    monkeypatch.setattr(
+        aiohttp.ClientSession,
+        "request",
+        AsyncMock(side_effect=error_class("docker.example:2375")),
+    )
+    with pytest.raises(DockerMonitorApiClientCommunicationError) as error:
+        await client.async_list_container_states()
+    assert error_class.__name__ in str(error.value)
+    assert "docker.example" not in "".join(traceback.format_exception(error.value))
+
+
 async def test_a_name_that_does_not_resolve(client, daemon, monkeypatch):
     """Name resolution fails with negative numbers, which are not of the system."""
     unresolved = aiohttp.ClientConnectorDNSError(
